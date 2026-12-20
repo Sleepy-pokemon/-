@@ -81,13 +81,10 @@ button {
 .brand-icon {
   width: 42px;
   height: 42px;
-  display: grid;
-  place-items: center;
+  flex: 0 0 42px;
+  display: block;
   border-radius: 13px;
-  background: var(--accent);
-  color: white;
-  font-size: 23px;
-  font-weight: 800;
+  object-fit: cover;
 }
 
 .brand h1 {
