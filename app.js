@@ -9723,17 +9723,37 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       // 保証なし比+約7.8万。料理回数は悪化しない）
       const saturdayAfterDinner =
         day === 5 && mealsTodayCount >= 3;
+      // 素込み大成功確率が50%未満の間は、失敗分岐・計3回
+      // 発動後でも料理チャンスを最低1枠確保する
+      // （2026-12-20ユーザー決定。通常は蓄積+10%刻みのため
+      // 45%と50%は実質同じで、50%を採用。200回平均で
+      // 現行6,926,361→7,083,079、大成功8.48→10.66回、
+      // 料理20.945→20.890食）。ただし狙う料理のいずれかの
+      // 食材在庫が次の食事1食分未満の区間は、毎食料理を
+      // 最優先して食材枠を優先する例外とする。日曜夕食後は
+      // 今週の次の食事がないため対象外。2枠目は禁止せず、
+      // 通常のスコア／先読みで選ばれる場合は許可する
+      const chanceReserveNeeded =
+        !(day === 6 && mealsTodayCount >= 3) &&
+        !Object.entries(targetNeeds).some(
+          ([key, count]) => (stock[key] || 0) < count
+        ) &&
+        (day === 6 ? 30 : 10) + tastyChance < 50;
       // 料理チャンスは計3回発動したら下げて食材とくいへ交代。
-      // ストック70%に達している場合も追加の料理チャンスは不要
+      // ストック70%に達している場合も追加の料理チャンスは不要。
+      // ただし50%未満の確保中は計3回発動の上限を免除する
       const chanceDone =
-        (chanceActivationsSinceMeal >= 3 &&
+        !chanceReserveNeeded &&
+        ((chanceActivationsSinceMeal >= 3 &&
           !saturdayAfterDinner) ||
-        tastyChance >= 70;
+          tastyChance >= 70);
       // 大成功しなかったら料理チャンスを下げて食材を増やす
-      // （土曜夕食後は日曜朝向けに維持する）
+      // （土曜夕食後は日曜朝向けに維持し、素込み50%未満の
+      // 間も最低1枠を確保する）
       const chanceAllowed =
-        !chanceDone &&
-        (!failureBranch || saturdayAfterDinner);
+        chanceReserveNeeded ||
+        (!chanceDone &&
+          (!failureBranch || saturdayAfterDinner));
       // 月曜朝食前は料理チャンス枠のストックを発動させるため、
       // 鍋拡張が未完了でも料理チャンスを併用してよい
       const mondayPreBreakfast =
@@ -9745,7 +9765,11 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       if (sleepBerryMain) {
         while (chosen.length < 5 && pool.length > 0) {
           if (objective === "dreamShards") {
-            // 睡眠時はゆめのかけらボーナス・かけらスキル持ちを優先
+            // 睡眠時はゆめのかけらボーナス・かけらスキル持ちを優先。
+            // 素込み50%未満の料理チャンス確保は、かけら優先の
+            // 睡眠編成ではボーナス／かけらスキル枠を圧迫するため
+            // 入れない（検証時も未投入。睡眠以外の区間では
+            // エナジー優先と同じ確保ルールが働く）
             pickByScore(
               item =>
                 item.evaluation.dreamShardBonusCount > 0 ||
@@ -9762,7 +9786,9 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
             // （ヒーラー・きのみ3・食材1）。ホリデー2026実データ
             // 条件の200回試行×2セットで平均+約4.2万、料理回数も
             // +0.14食だった（2026-12-20検証。げんき条件の緩和や
-            // 食材枠の削減・追加、料理チャンス枠への置換は不採用）
+            // 食材枠の削減・追加は不採用）。ただし素込み50%未満の
+            // 確保中は、きのみ枠1つを料理チャンスへ置換する
+            // （2026-12-20ユーザー決定の確保ルール）
             const sleepPotNeeded =
               potCapacityFor(day, potExpansion) <
               targetTotal;
@@ -9778,9 +9804,18 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
             pickByScore(
               item => item.evaluation.isBerrySpecialty
             );
-            pickByScore(
-              item => item.evaluation.isBerrySpecialty
-            );
+            if (chanceReserveNeeded) {
+              pickByScore(
+                item => item.evaluation.skillKind === "chance"
+              ) ||
+                pickByScore(
+                  item => item.evaluation.isBerrySpecialty
+                );
+            } else {
+              pickByScore(
+                item => item.evaluation.isBerrySpecialty
+              );
+            }
             pickByIngredientScore(
               item =>
                 item.evaluation.master.specialty ===
@@ -9908,10 +9943,11 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
 
       // 鍋拡張枠：必要分が済んだら料理チャンス枠に交換する。
       // 必要分完了後は鍋拡張要員を編成せず次食分に温存する。
-      // 大成功した区間と月曜朝食前は、鍋拡張と料理チャンスを
-      // 併用する（従来の「鍋拡張中は料理チャンスを入れない」
-      // 優先順位より立ち回りを優先）。大成功しなかった区間と
-      // 料理チャンス3回発動後は料理チャンス枠を入れない
+      // 大成功した区間・月曜朝食前・素込み50%未満の確保中は、
+      // 鍋拡張と料理チャンスを併用する（従来の「鍋拡張中は
+      // 料理チャンスを入れない」優先順位より立ち回りを優先）。
+      // それ以外の大成功しなかった区間と料理チャンス3回
+      // 発動後は料理チャンス枠を入れない
       if (chosen.length < 5) {
         const potNow = potCapacityFor(
           day,
@@ -9922,7 +9958,9 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
             item => item.evaluation.skillKind === "pot"
           );
           if (
-            (successBranch || mondayPreBreakfast) &&
+            (successBranch ||
+              mondayPreBreakfast ||
+              chanceReserveNeeded) &&
             chanceAllowed &&
             chosen.length < 5
           ) {
@@ -9938,7 +9976,8 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       }
 
       // スキル優先順位：ヒーラー >= 鍋拡張 >> 料理チャンス。
-      // 鍋拡張が必要な間は料理チャンス持ちを残り枠にも入れない
+      // 鍋拡張が必要な間は、併用が許される区間を除き
+      // 料理チャンス持ちを残り枠にも入れない
       const potSatisfied =
         potCapacityFor(day, virtual.potExpansion) >=
         targetTotal;
@@ -9948,11 +9987,15 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       while (chosen.length < 5 && pool.length > 0) {
         let picked;
         // 料理チャンスを残り枠に入れてよいのは、鍋拡張が済んでいるか、
-        // 大成功した区間・月曜朝食前で併用する場合だけ。
-        // 大成功しなかった区間と3回発動後は入れない
+        // 大成功した区間・月曜朝食前・素込み50%未満の確保中で
+        // 併用する場合だけ。それ以外の大成功しなかった区間と
+        // 3回発動後は入れない
         const chanceInRest =
           chanceAllowed &&
-          (potSatisfied || successBranch || mondayPreBreakfast);
+          (potSatisfied ||
+            successBranch ||
+            mondayPreBreakfast ||
+            chanceReserveNeeded);
         if (mondayDaytime || stockSufficient) {
           picked =
             pickByScore(
@@ -11688,13 +11731,24 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     // 許可し計3回発動の上限も免除する（chooseTeamと一致）
     const saturdayAfterDinner =
       day === 5 && mealsTodayCount >= 3;
+    // 素込み50%未満の料理チャンス最低1枠確保も
+    // chooseTeam と同じ条件で判定する（食材が次の食事
+    // 1食分未満の区間と日曜夕食後は対象外）
+    const chanceReserveNeeded =
+      !(day === 6 && mealsTodayCount >= 3) &&
+      !Object.entries(targetNeeds).some(
+        ([key, count]) => (stock[key] || 0) < count
+      ) &&
+      (day === 6 ? 30 : 10) + tastyChance < 50;
     const chanceDone =
-      (chanceActivationsSinceMeal >= 3 &&
+      !chanceReserveNeeded &&
+      ((chanceActivationsSinceMeal >= 3 &&
         !saturdayAfterDinner) ||
-      tastyChance >= 70;
+        tastyChance >= 70);
     const chanceAllowed =
-      !chanceDone &&
-      (!failureBranch || saturdayAfterDinner);
+      chanceReserveNeeded ||
+      (!chanceDone &&
+        (!failureBranch || saturdayAfterDinner));
     const mondayPreBreakfast =
       day === 0 && mealsTodayCount === 0 && !beforeSleep;
     const potNow = potCapacityFor(day, potExpansion);
@@ -11713,7 +11767,8 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       chanceAllowed,
       mondayPreBreakfast,
       potNeededNow,
-      deficitCount
+      deficitCount,
+      chanceReserveNeeded
     };
   }
 
@@ -11797,8 +11852,9 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     ) {
       return false;
     }
-    // 料理チャンス：失敗分岐・3回発動後・70%到達後は入れない。
-    // 鍋拡張中は大成功区間・月曜朝食前だけ併用できる
+    // 料理チャンス：素込み50%未満の確保中を除き、失敗分岐・
+    // 3回発動後・70%到達後は入れない。鍋拡張中は大成功区間・
+    // 月曜朝食前・確保中だけ併用できる
     if (!ctx.chanceAllowed && next.chance > base.chance) {
       return false;
     }
@@ -11806,13 +11862,15 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       ctx.potNeededNow &&
       !ctx.successBranch &&
       !ctx.mondayPreBreakfast &&
+      !ctx.chanceReserveNeeded &&
       next.chance > base.chance
     ) {
       return false;
     }
-    // 大成功したら料理チャンス枠を維持する
+    // 大成功したら料理チャンス枠を維持する。素込み50%未満の
+    // 確保中も、基準編成の料理チャンス枠を入替で外さない
     if (
-      ctx.successBranch &&
+      (ctx.successBranch || ctx.chanceReserveNeeded) &&
       ctx.chanceAllowed &&
       base.chance > 0 &&
       next.chance === 0
@@ -11865,6 +11923,8 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     }
     // 睡眠時きのみメインの構成（ヒーラー・食材1と、鍋拡張が
     // 必要な夜は鍋拡張＋きのみ2、不要な夜はきのみ3。
+    // 素込み50%未満の確保中はきのみ枠1つを料理チャンスへ
+    // 置換するため、きのみ枠の下限を1つ緩める。
     // かけら優先ではゆめのかけらボーナス／かけらスキルを減らさない）
     if (ctx.sleepBerryMain) {
       if (objective === "dreamShards") {
@@ -11876,7 +11936,11 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
         }
       } else if (
         (ctx.potNeededNow && base.pot > 0 && next.pot === 0) ||
-        next.berrySpecialty < Math.min(3, base.berrySpecialty) ||
+        next.berrySpecialty <
+          Math.min(
+            ctx.chanceReserveNeeded ? 2 : 3,
+            base.berrySpecialty
+          ) ||
         (base.ingredientish > 0 && next.ingredientish === 0)
       ) {
         return false;
