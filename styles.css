@@ -1,0 +1,1326 @@
+
+/* =========================================
+   Pokémon Sleep Optimizer
+   CSS：アプリ全体のデザイン設定
+========================================= */
+
+/* 1. カラーテーマ・共通設定 */
+:root {
+  color-scheme: light;
+  --accent: #4779bd;
+  --accent-light: #e9f1fb;
+  --background: #f4f6fa;
+  --surface: #ffffff;
+  --text: #263448;
+  --subtext: #778397;
+  --border: #e6eaf0;
+  --shadow: 0 3px 14px rgba(35, 55, 85, 0.06);
+  --radius: 18px;
+  --font-size: 16px;
+}
+
+/* 2. ダークテーマ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --accent: #83b5f0;
+  --accent-light: #283b52;
+  --background: #171e29;
+  --surface: #222c3a;
+  --text: #edf3fa;
+  --subtext: #a2afc0;
+  --border: #354254;
+  --shadow: 0 3px 14px rgba(0, 0, 0, 0.15);
+}
+
+/* 3. ページ全体の基本設定 */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  padding: 0 0 90px;
+  background: var(--background);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont,
+    "Helvetica Neue", sans-serif;
+  font-size: var(--font-size);
+  line-height: 1.6;
+  transition: background 0.2s, color 0.2s;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 4. ヘッダー */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.brand-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: var(--accent);
+  color: white;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.brand p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--subtext);
+}
+
+.icon-button {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 21px;
+}
+
+/* 5. メインコンテンツ */
+main {
+  width: 100%;
+  max-width: 650px;
+  margin: auto;
+  padding: 20px 17px;
+}
+
+.page {
+  display: none;
+  animation: fadeIn .2s ease;
+}
+
+.page.active {
+  display: block;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 6. ホーム画面 */
+.welcome {
+  padding: 24px 4px 25px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+
+.welcome h2 {
+  margin: 0 0 15px;
+  font-size: 29px;
+  line-height: 1.4;
+  letter-spacing: -.04em;
+}
+
+.welcome p:not(.eyebrow) {
+  margin: 0;
+  color: var(--subtext);
+  font-size: 14px;
+}
+
+/* 7. 共通カード */
+.card {
+  padding: 20px;
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.main-card {
+  padding: 23px;
+  background: var(--accent-light);
+  border: none;
+}
+
+.card-label {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.card h3 {
+  margin: 8px 0;
+  font-size: 18px;
+}
+
+.card p {
+  color: var(--subtext);
+  font-size: 13px;
+}
+
+.main-card p {
+  color: var(--text);
+  opacity: .8;
+}
+
+/* 8. ボタン */
+.primary-button {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 12px;
+  border: none;
+  border-radius: 13px;
+  background: var(--accent);
+  color: white;
+  font-weight: 700;
+}
+
+/* 9. ホーム画面のメニュー */
+.section-heading {
+  margin: 27px 2px 13px;
+}
+
+.section-heading h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.menu-card {
+  min-width: 0;
+  min-height: 125px;
+  padding: 17px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  box-shadow: var(--shadow);
+}
+
+.menu-icon {
+  margin-bottom: 4px;
+  font-size: 25px;
+}
+
+.menu-card strong {
+  font-size: 14px;
+}
+
+.menu-card small {
+  color: var(--subtext);
+  font-size: 11px;
+}
+
+.status-card {
+  margin-top: 22px;
+}
+
+.status-card p {
+  margin: 7px 0;
+}
+
+/* 10. 各ページの見出し */
+.page-heading {
+  padding: 20px 3px;
+}
+
+.page-heading h2 {
+  margin: 0 0 8px;
+  font-size: 26px;
+}
+
+.page-heading p:not(.eyebrow) {
+  color: var(--subtext);
+  font-size: 13px;
+}
+
+/* 11. ポケモン登録フォーム */
+#pokemonForm {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+#pokemonForm label {
+  margin-top: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#pokemonForm input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+#pokemonForm input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* 12. ポケモン一覧 */
+#pokemonList article {
+  margin-top: 12px;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--background);
+}
+
+#pokemonList article h3 {
+  margin-top: 0;
+}
+
+#pokemonList article p {
+  margin: 6px 0;
+}
+
+#pokemonList article button {
+  margin-top: 10px;
+  padding: 8px 15px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* 13. データがない場合の表示 */
+.empty-state {
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.empty-icon {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 42px;
+}
+
+.empty-state h3 {
+  font-size: 17px;
+}
+
+.empty-state p {
+  font-size: 13px;
+}
+
+.note {
+  color: var(--subtext);
+  font-size: 12px;
+}
+
+/* 14. 下部ナビゲーション */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  min-height: 70px;
+  padding: 7px 5px max(7px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  z-index: 30;
+}
+
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: var(--subtext);
+}
+
+.nav-item span {
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.nav-item small {
+  font-size: 10px;
+}
+
+.nav-item.active {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+/* 15. 操作時のフォーカス表示 */
+button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* 16. 小さい画面への対応 */
+@media (max-width: 360px) {
+  main {
+    padding: 15px 12px;
+  }
+
+  .welcome h2 {
+    font-size: 25px;
+  }
+
+  .menu-card {
+    padding: 13px 10px;
+  }
+}
+
+/* 17. アニメーションを減らす設定 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 18. CSVインポート画面 */
+.csv-import-panel {
+  margin: 20px 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.csv-import-panel p {
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.csv-import-panel label {
+  display: block;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.csv-import-panel input[type="file"] {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text);
+}
+
+#csvPreview {
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid var(--border);
+}
+
+#csvPreviewList {
+  width: 100%;
+  max-height: 300px;
+  overflow-x: auto;
+  overflow-y: auto;
+  margin: 12px 0;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+#csvPreviewList table {
+  width: max-content;
+  min-width: 900px;
+  border-collapse: collapse;
+}
+
+#csvPreviewList th,
+#csvPreviewList td {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  text-align: left;
+}
+
+#csvPreviewList th {
+  background: var(--accent-light);
+  color: var(--text);
+  font-weight: 700;
+}
+
+#csvPreviewList td {
+  background: var(--surface);
+  color: var(--text);
+}
+
+#csvPreviewList tr:nth-child(even) td {
+  background: var(--background);
+}
+
+/* 19. CSV操作ボタン */
+.csv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.csv-actions button {
+  position: static;
+  z-index: auto;
+  transform: none;
+  box-shadow: none;
+  flex: 1;
+  min-width: 120px;
+  min-height: 46px;
+  padding: 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: white;
+  font-weight: bold;
+  font: inherit;
+  cursor: pointer;
+}
+
+.csv-actions button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* 20. 基本設定フォームのレイアウト */
+#basicSettingsForm label {
+  display: block;
+  margin-top: 14px;
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#basicSettingsForm input:not([type="radio"]),
+#basicSettingsForm select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+#basicSettingsForm input:not([type="radio"]):focus,
+#basicSettingsForm select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ラジオボタンは横並びのままにする */
+#basicSettingsForm input[type="radio"] {
+  margin-right: 5px;
+}
+
+/* 21. 開始時刻・終了時刻の入力欄 */
+#basicSettingsForm input[type="time"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: block;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* 22. フィールドボーナス入力欄 */
+#fieldBonus {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+}
+/* 23. 汎用ボタン（戻る・一括クリアなど） */
+.secondary-button {
+  display: inline-block;
+  min-height: 44px;
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 24. 料理・食材設定 */
+#cookingSettings label {
+  display: block;
+  margin-top: 14px;
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#cookingSettings select,
+#cookingSettings input[type="number"] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+#cookingSettings select:focus,
+#cookingSettings input[type="number"]:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.cooking-recipe-group {
+  margin-top: 16px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.cooking-recipe-group h4 {
+  margin: 10px 0 4px;
+  font-size: 15px;
+}
+
+.ingredient-stock-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ingredient-stock-row:last-child {
+  border-bottom: none;
+}
+
+.ingredient-stock-row label {
+  margin: 0;
+}
+
+.ingredient-stock-row label small {
+  display: block;
+  color: var(--subtext);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+#ingredientStockClear {
+  margin-top: 16px;
+  margin-bottom: 4px;
+}
+
+/* 25. レシピ候補 */
+.recipe-candidate-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.recipe-candidate-row select {
+  min-width: 0;
+}
+
+#cookingSettings .recipe-level-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#cookingSettings .recipe-level-label input[type="number"] {
+  min-width: 0;
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.recipe-delete-button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.recipe-candidate-detail {
+  margin: 6px 2px 0;
+  line-height: 1.6;
+}
+
+.recipe-add-button {
+  margin-top: 14px;
+  margin-bottom: 4px;
+}
+
+.recipe-add-button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* 26. フィールド・イベント設定フォーム */
+#fieldEventSettings label {
+  display: block;
+  margin-top: 14px;
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#fieldEventSettings select,
+#fieldEventSettings input[type="text"],
+#fieldEventSettings input[type="number"] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+#fieldEventSettings select:focus,
+#fieldEventSettings input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.field-setting-group,
+.event-setting-group {
+  margin-top: 18px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+#customEventEditor {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--background);
+}
+
+.custom-event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.custom-event-actions .secondary-button {
+  margin: 0;
+}
+
+.custom-event-card {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--background);
+}
+
+.custom-event-title {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.custom-event-card .custom-event-actions {
+  margin-top: 10px;
+}
+
+/* 27. バックアップ・復元 */
+#saved label {
+  display: block;
+  margin-top: 18px;
+  margin-bottom: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#saved input[type="file"] {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+#backupPreview {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--background);
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.backup-actions .primary-button {
+  flex: 1;
+  min-width: 160px;
+  margin-top: 0;
+}
+
+.backup-actions .secondary-button {
+  margin: 0;
+}
+
+.auto-backup-card {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--background);
+}
+
+.auto-backup-title {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* 28. ポケモン登録・編集フォーム */
+#pokemonForm .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#pokemonForm input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+#pokemonEditCancel {
+  margin-top: 10px;
+  margin-bottom: 0;
+}
+
+.pokemon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pokemon-actions button {
+  margin-top: 0;
+}
+
+/* 29. ポケモン単体評価 */
+.pokemon-evaluation {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--accent-light);
+}
+
+.pokemon-evaluation p {
+  margin: 3px 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.pokemon-evaluation p:first-child {
+  font-weight: 700;
+}
+
+/* 30. ポケモンボックス（3列カード表示） */
+#pokemonList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+#pokemonList .note {
+  grid-column: 1 / -1;
+}
+
+#pokemonList article.pokemon-card {
+  position: relative;
+  margin-top: 0;
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.pokemon-card-name {
+  margin: 0 18px 4px;
+  font-size: 14px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#pokemonList article p.pokemon-card-summary {
+  margin: 2px 0;
+  font-size: 12px;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+#pokemonList article p.pokemon-card-energy {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#pokemonList article button.pokemon-detail-button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  margin-top: 0;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* 31. ポケモン詳細モーダル */
+.pokemon-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.pokemon-modal[hidden] {
+  display: none;
+}
+
+.pokemon-modal-panel {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.pokemon-modal-panel h3 {
+  margin-top: 0;
+  margin-right: 36px;
+}
+
+.pokemon-modal-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.pokemon-modal-panel .pokemon-actions button {
+  padding: 8px 15px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--background);
+  color: var(--text);
+}
+
+/* 32. 基本設定のチェックボックス */
+.card .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.card input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+/* ボックスの検索・絞り込み・並び替え */
+.box-controls {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.box-controls label {
+  font-weight: bold;
+}
+
+/* ローテーション結果（コンパクト表示） */
+.result-summary { text-align: center; padding: 12px 8px; }
+.result-total { font-size: 1.9rem; font-weight: 800; line-height: 1.2; }
+.result-sub { opacity: .75; font-size: .85rem; margin-top: 2px; }
+.result-average { font-size: .92rem; margin-top: 6px; }
+.result-chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.result-chip { border: 1px solid var(--border, #ccc); border-radius: 999px; padding: 4px 10px; font-size: .82rem; }
+.result-chip b { font-weight: 700; }
+.result-section { margin-top: 14px; }
+.result-section > h4 { margin: 0 0 6px; font-size: .95rem; }
+.result-details { border: 1px solid var(--border, #ccc); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+.result-details > summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+.meal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; font-size: .72rem; }
+.meal-cell { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 4px; text-align: center; }
+.meal-cell .meal-day { font-weight: 700; opacity: .7; }
+.meal-cell .meal-name { display: block; margin: 2px 0; line-height: 1.25; word-break: break-all; }
+.meal-cell.none { opacity: .45; }
+.schedule-day { font-size: .82rem; line-height: 1.5; }
+.schedule-day .schedule-time { font-weight: 700; opacity: .7; margin-right: 6px; }
+.energy-graph { width: 100%; height: auto; display: block; }
+.meal-table { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; }
+.meal-row { display: grid; grid-template-columns: 28px 1fr 1fr 1fr; gap: 4px; align-items: stretch; }
+.meal-row .meal-day { display: flex; align-items: center; justify-content: center; font-weight: 700; opacity: .7; }
+.meal-head span { text-align: center; font-weight: 700; opacity: .7; font-size: .75rem; }
+.meal-shortage { display: block; color: #d97706; font-size: .7rem; line-height: 1.3; margin-top: 2px; }
+/* 大成功した料理のエナジー表示（金色＋太字、セル枠も金色に） */
+.meal-energy.tasty { color: #b45309; font-weight: 800; }
+.meal-cell.tasty { border-color: #d97706; }
+:root[data-theme="dark"] .meal-energy.tasty { color: #fbbf24; }
+:root[data-theme="dark"] .meal-cell.tasty { border-color: #f59e0b; }
+.meal-legend { font-size: .72rem; opacity: .8; margin: 4px 0 0; text-align: right; }
+.bag-button { margin-top: 4px; font-size: .72rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border, #ccc); background: transparent; color: inherit; cursor: pointer; }
+.bag-popup-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+.bag-popup { background: var(--card, #fff); color: inherit; border-radius: 14px; padding: 16px; max-width: 420px; width: 100%; max-height: 70vh; overflow: auto; line-height: 1.7; font-size: .9rem; }
+.bag-popup-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.bag-popup-close { border: none; background: transparent; font-size: 1.3rem; cursor: pointer; color: inherit; }
+
+/* スクリーンショット読み取り（食材在庫） */
+.bag-ocr {
+  border: 1px dashed var(--border);
+  border-radius: 11px;
+  padding: 12px;
+  margin: 0 0 16px;
+}
+
+.bag-ocr label {
+  display: block;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.bag-ocr input[type="file"] {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 10px;
+}
+
+.bag-ocr .bag-ocr-zero {
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+
+.bag-ocr .secondary-button {
+  margin: 4px 0 10px;
+}
+
+.bag-ocr .secondary-button:disabled {
+  opacity: 0.55;
+}
+
+.bag-ocr p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+/* フッター（免責・クレジット） */
+.app-footer {
+  padding: 16px 16px 96px;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  opacity: 0.75;
+}
+
+.app-footer p {
+  margin: 0 0 6px;
+}
+
+/* 保存済み結果 */
+.saved-compare-label { display: inline-flex; align-items: center; gap: 4px; font-size: .85rem; }
+.saved-compare-table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 10px; }
+.saved-compare-table th, .saved-compare-table td { border: 1px solid var(--border, #ccc); padding: 6px 8px; text-align: left; word-break: break-all; }
+#runTrialAverage { margin: 10px 0 4px; }
+/* 計算中メッセージ（ローテーション計算・100回平均） */
+#rotationStatus { min-height: 1.4em; }
+#rotationStatus.calculating {
+  font-weight: 700;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-muted, rgba(127, 127, 127, .14));
+}
+#rotationStatus.calculating::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: rotation-status-spin .8s linear infinite;
+}
+@keyframes rotation-status-spin {
+  to { transform: rotate(360deg); }
+}
+
+#runTrialAverage:disabled { opacity: .45; }
+#saveRotationResult { margin-top: 10px; }
+#saveRotationResult:disabled { opacity: .45; }
+
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%) translateY(16px);
+  max-width: min(92vw, 480px);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: rgba(20, 24, 40, 0.94);
+  color: #fff;
+  font-size: 0.95rem;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  z-index: 1000;
+}
+.app-toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.saved-compare-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  white-space: nowrap;
+}
+.saved-compare-label input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.backup-actions {
+  align-items: center;
+}
+
+/* 比較チェックボックスの位置ずれ対策。
+   #saved label（display:block / margin-top:18px）より
+   詳細度を高くしないと margin が残ってずれるため、
+   セレクタに #saved を含める。 */
+#saved .backup-actions .saved-compare-label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#saved .backup-actions .saved-compare-label input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+
+/* おこう選択（結果画面） */
+.incense-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border, #ddd);
+}
+.incense-day {
+  font-weight: 700;
+  min-width: 1.5em;
+}
+.incense-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.incense-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.gsd-select {
+  max-width: 110px;
+}
+.pokemon-incense-input {
+  width: 150px;
+  max-width: 45vw;
+}
+
+.pokemon-incense-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 150px;
+}
+.pokemon-incense-wrap .pokemon-incense-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pokemon-incense-suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  z-index: 50;
+}
+.pokemon-incense-suggestion {
+  display: block;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.pokemon-incense-suggestion:active {
+  background: rgba(120, 140, 255, 0.15);
+}
