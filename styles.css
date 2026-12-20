@@ -1081,18 +1081,22 @@ button:focus-visible {
 .result-details { border: 1px solid var(--border, #ccc); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
 .result-details > summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 .meal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; font-size: .72rem; }
-.meal-cell { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 4px; text-align: center; }
+.meal-cell { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 6px 4px; text-align: center; box-sizing: border-box; min-width: 0; min-height: 92px; height: 100%; display: flex; flex-direction: column; align-items: center; }
 .meal-cell .meal-day { font-weight: 700; opacity: .7; }
-.meal-cell .meal-name { display: block; margin: 2px 0; line-height: 1.25; word-break: break-all; }
+.meal-cell .meal-name { display: block; margin: 2px 0 4px; line-height: 1.3; overflow-wrap: anywhere; word-break: break-all; max-width: 100%; }
 .meal-cell.none { opacity: .45; }
+.meal-cell .meal-energy { display: block; white-space: nowrap; }
+.meal-cell .bag-button { margin-top: auto; }
+.meal-empty-note { display: block; font-size: .72rem; }
 .schedule-day { font-size: .82rem; line-height: 1.5; }
 .schedule-day .schedule-time { font-weight: 700; opacity: .7; margin-right: 6px; }
 .energy-graph { width: 100%; height: auto; display: block; }
-.meal-table { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; }
-.meal-row { display: grid; grid-template-columns: 28px 1fr 1fr 1fr; gap: 4px; align-items: stretch; }
+.meal-table { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; width: 100%; box-sizing: border-box; }
+.meal-row { display: grid; grid-template-columns: 28px repeat(3, minmax(0, 1fr)); gap: 4px; align-items: stretch; width: 100%; box-sizing: border-box; }
+.meal-row.meal-head { min-height: 0; }
 .meal-row .meal-day { display: flex; align-items: center; justify-content: center; font-weight: 700; opacity: .7; }
 .meal-head span { text-align: center; font-weight: 700; opacity: .7; font-size: .75rem; }
-.meal-shortage { display: block; color: #d97706; font-size: .7rem; line-height: 1.3; margin-top: 2px; }
+.meal-shortage { display: block; color: #d97706; font-size: .7rem; line-height: 1.3; margin-top: 2px; overflow-wrap: anywhere; word-break: break-all; max-width: 100%; }
 /* 大成功した料理のエナジー表示（金色＋太字、セル枠も金色に） */
 .meal-energy.tasty { color: #b45309; font-weight: 800; }
 .meal-cell.tasty { border-color: #d97706; }
@@ -1254,7 +1258,33 @@ button:focus-visible {
   accent-color: var(--accent);
 }
 
+/* 曜日別の時刻設定（計測開始〜終了・分割睡眠・食事時間） */
+.time-by-day-row,
+.measure-start-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.time-by-day-row label,
+.measure-start-row label {
+  min-width: 2em;
+  margin: 0;
+}
+.time-by-day-row input[type="time"],
+.measure-start-row input[type="time"] {
+  flex: 1;
+  min-width: 0;
+}
+
 /* おこう選択（結果画面） */
+.incense-section-heading {
+  font-weight: 700;
+  margin: 12px 0 4px;
+}
+.incense-split-section[hidden] {
+  display: none !important;
+}
 .incense-row {
   display: flex;
   flex-wrap: wrap;
@@ -1282,6 +1312,9 @@ button:focus-visible {
 
 .gsd-select {
   max-width: 110px;
+}
+.pickup-select {
+  max-width: 140px;
 }
 .pokemon-incense-input {
   width: 150px;

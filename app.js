@@ -77,9 +77,26 @@ const DEFAULT_BASIC_SETTINGS = {
   // グッドスリープデー（月〜日）: ""=なし / "full"=満月当日 /
   // "adjacent"=満月の前日・翌日
   goodSleepDayByDay: ["", "", "", "", "", "", ""],
-  // ポケモンのおこう（月〜日、種族名。""=なし。1日1つまでで、
-  // おこう3枠のうち1枠を使う）
-  pokemonIncenseByDay: ["", "", "", "", "", "", ""]
+  // ポケモンのおこう（月〜日、種族名。""=なし。1回の
+  // リサーチで1つまでで、おこう3枠のうち1枠を使う）
+  pokemonIncenseByDay: ["", "", "", "", "", "", ""],
+  // 分割睡眠2回目（昼間）のおこう（月〜日、各回最大3個まで。
+  // 1回目とは別にセットできる前提で、分割睡眠ONのときに使う）
+  splitIncenseByDay: [[], [], [], [], [], [], []],
+  // 分割睡眠2回目のポケモンのおこう（月〜日、種族名）
+  splitPokemonIncenseByDay: ["", "", "", "", "", "", ""],
+  // 特別ピックアップ出現の指定（月〜日、その曜日の夜の
+  // 1回目リサーチ）。""=なし / "ミュウ" / "ダークライ"。
+  // 出現率は公式未公開のため確率には入れず、出現したと
+  // 指定した夜だけ通常枠とは別に+1匹として計算する。
+  // グッドスリープデー（ミュウ）／ニュームーンデー
+  // （ダークライ）でも自動では出現前提にしない
+  specialPickupByDay: ["", "", "", "", "", "", ""],
+  // 分割睡眠2回目（昼間）の特別ピックアップ出現の指定
+  // （月〜日）。実仕様では1回目のみだが、ユーザーの希望で
+  // 2回目にも置けるようにし、指定時は2回目リサーチに
+  // +1匹と寝顔報酬平均を反映する
+  splitSpecialPickupByDay: ["", "", "", "", "", "", ""]
 };
 
 // おこうの種類と効果（出典: ゲームエイト「おこうの使い方と効果一覧」
@@ -118,6 +135,19 @@ function normalizeGoodSleepDayByDay(value) {
   return Array.from({ length: 7 }, (_, day) =>
     ["full", "adjacent"].includes(days[day]) ? days[day] : ""
   );
+}
+
+// 特別ピックアップ出現の指定（月〜日）。旧データや不正値は
+// 「なし」に寄せる
+function normalizeSpecialPickupByDay(value) {
+  const days = Array.isArray(value) ? value : [];
+  return Array.from({ length: 7 }, (_, day) => {
+    const name =
+      typeof days[day] === "string" ? days[day].trim() : "";
+    return ["ミュウ", "ダークライ"].includes(name)
+      ? name
+      : "";
+  });
 }
 
 // 実在が確認されているポケモンのおこう（種族名）
@@ -275,6 +305,106 @@ function normalizeIncenseByDay(value) {
   });
 }
 
+// 時刻の曜日別設定を整える。曜日別が無い旧データは
+// 全曜日共通の旧設定（fallback）を全曜日に引き継ぐ
+function normalizeTimeByDay(value, fallback, defaultTime) {
+  const fallbackTime =
+    /^\d{2}:\d{2}$/.test(fallback || "")
+      ? fallback
+      : defaultTime;
+  const days = Array.isArray(value) ? value : [];
+  return Array.from({ length: 7 }, (_, day) =>
+    /^\d{2}:\d{2}$/.test(days[day] || "")
+      ? days[day]
+      : fallbackTime
+  );
+}
+
+function normalizeMeasureStartByDay(value, fallback) {
+  return normalizeTimeByDay(value, fallback, "23:00");
+}
+
+function weekdayIndex(dayIndex) {
+  return ((dayIndex % 7) + 7) % 7;
+}
+
+// その曜日の夜の計測開始時刻（GO Plus+使用時）
+function getGoPlusMeasureStartTime(dayIndex) {
+  const byDay = normalizeMeasureStartByDay(
+    sleepSettings.goPlusMeasureStartByDay,
+    sleepSettings.goPlusMeasureStartTime
+  );
+  return byDay[weekdayIndex(dayIndex)];
+}
+
+// その曜日の夜に開始した計測の終了時刻（翌朝。GO Plus+使用時）
+function getGoPlusMeasureEndTime(dayIndex) {
+  const byDay = normalizeTimeByDay(
+    sleepSettings.goPlusMeasureEndByDay,
+    sleepSettings.goPlusMeasureEndTime,
+    "07:30"
+  );
+  return byDay[weekdayIndex(dayIndex)];
+}
+
+// 分割睡眠2回目（その曜日の昼間）の就寝・起床時刻
+function getSplitSleepBedtime(dayIndex) {
+  const byDay = normalizeTimeByDay(
+    sleepSettings.splitSleepBedtimeByDay,
+    sleepSettings.splitSleepBedtime,
+    "14:00"
+  );
+  return byDay[weekdayIndex(dayIndex)];
+}
+
+function getSplitSleepWakeTime(dayIndex) {
+  const byDay = normalizeTimeByDay(
+    sleepSettings.splitSleepWakeTimeByDay,
+    sleepSettings.splitSleepWakeTime,
+    "15:30"
+  );
+  return byDay[weekdayIndex(dayIndex)];
+}
+
+// 食事時間の曜日別設定を整える。曜日別が無い旧データは
+// 全曜日共通の食事時間（fallback）を全曜日に引き継ぐ
+const MEAL_TIME_KEYS = ["breakfast", "lunch", "dinner"];
+const MEAL_TIME_DEFAULTS = {
+  breakfast: "08:00",
+  lunch: "13:00",
+  dinner: "19:00"
+};
+
+function normalizeMealTimesByDay(value, fallback) {
+  const common = fallback || {};
+  const days = Array.isArray(value) ? value : [];
+  return Array.from({ length: 7 }, (_, day) => {
+    const entry =
+      days[day] && typeof days[day] === "object"
+        ? days[day]
+        : {};
+    const result = {};
+    MEAL_TIME_KEYS.forEach(key => {
+      result[key] =
+        /^\d{2}:\d{2}$/.test(entry[key] || "")
+          ? entry[key]
+          : /^\d{2}:\d{2}$/.test(common[key] || "")
+            ? common[key]
+            : MEAL_TIME_DEFAULTS[key];
+    });
+    return result;
+  });
+}
+
+// その曜日の食事時間（朝食・昼食・夕食）
+function getMealTimesForDay(dayIndex) {
+  const byDay = normalizeMealTimesByDay(
+    cookingSettings.mealTimesByDay,
+    cookingSettings.mealTimes
+  );
+  return byDay[weekdayIndex(dayIndex)];
+}
+
 
 /* =========================================
    5. 睡眠設定の初期値
@@ -302,12 +432,32 @@ const DEFAULT_SLEEP_SETTINGS = {
   sleepSundayWakeTime: "07:30",
 
   splitSleepEnabled: false,
+  // 分割睡眠2回目の就寝・起床時刻（全曜日共通の旧設定。
+  // 曜日別が無い旧データの移行元として残し、保存時は
+  // 月曜の値と同期する）
   splitSleepBedtime: "14:00",
   splitSleepWakeTime: "15:30",
+  // 分割睡眠2回目の曜日別設定（月〜日。その曜日の昼間。
+  // 空の場合は共通設定を全曜日に引き継ぐ）
+  splitSleepBedtimeByDay: [],
+  splitSleepWakeTimeByDay: [],
 
   goPlusEnabled: false,
+  // 計測開始時刻（全曜日共通の旧設定。曜日別が無い旧データの
+  // 移行元として残し、保存時は月曜の値と同期する）
   goPlusMeasureStartTime: "23:00",
+  // 計測開始時刻の曜日別設定（月〜日。その曜日の夜に計測を
+  // 開始する時刻）
+  goPlusMeasureStartByDay: [
+    "23:00", "23:00", "23:00", "23:00",
+    "23:00", "23:00", "23:00"
+  ],
+  // 計測終了時刻（全曜日共通の旧設定。曜日別が無い旧データの
+  // 移行元として残し、保存時は月曜の夜分の値と同期する）
   goPlusMeasureEndTime: "07:30",
+  // 計測終了時刻の曜日別設定（月〜日。その曜日の夜に開始した
+  // 計測が翌朝に終了する時刻。空の場合は共通設定を引き継ぐ）
+  goPlusMeasureEndByDay: [],
   goPlusFriendshipLevel: 20
 };
 
@@ -360,6 +510,40 @@ const FIELD_NAMES = {
   greengrassEX: "ワカクサ本島 EX",
   cyanEX: "シアンの砂浜 EX"
 };
+
+// 睡眠リサーチの通常出現数（3〜8匹）の必要ねむけパワー閾値。
+// 配列は出現数4・5・6・7・8匹になる下限。
+// 出典: ポケモンスリープ攻略・検証Wiki「睡眠リサーチ/ねむけパワー」
+// （ワカクサ本島〜ラピスラズリ湖畔、2026-12-20確認）、
+// 同「リサーチフィールド/ゴールド旧発電所」。
+// アンバー渓谷・ワカクサ本島EX・シアンの砂浜EXは検証段階で、
+// Wikiではゴールド旧発電所と同じ値の可能性が高いとされているため
+// 同じ閾値を近似として使う（結果画面の注記にも明記）。
+const RESEARCH_SPAWN_THRESHOLDS = {
+  greengrass: [965232, 2073695, 4626380, 8331417, 19563553],
+  cyan: [1574330, 3511234, 7162381, 13488264, 30491710],
+  taupe: [1829448, 4626380, 9935824, 19563553, 43706487],
+  snowdrop: [2821380, 7162381, 15469184, 28772756, 65693395],
+  lapis: [3153520, 7730435, 16659808, 30491710, 68664246],
+  oldGold: [6010340, 14339775, 30491720, 49915500, 97371700],
+  amber: [6010340, 14339775, 30491720, 49915500, 97371700],
+  greengrassEX: [6010340, 14339775, 30491720, 49915500, 97371700],
+  cyanEX: [6010340, 14339775, 30491720, 49915500, 97371700]
+};
+const RESEARCH_SPAWN_THRESHOLDS_APPROX_FIELDS = [
+  "amber", "greengrassEX", "cyanEX"
+];
+
+function researchSpawnCount(fieldId, drowsyPower) {
+  const thresholds =
+    RESEARCH_SPAWN_THRESHOLDS[fieldId] ||
+    RESEARCH_SPAWN_THRESHOLDS.greengrass;
+  let count = 3;
+  thresholds.forEach(threshold => {
+    if (drowsyPower >= threshold) count += 1;
+  });
+  return count;
+}
 
 // フィールドごとの説明
 const FIELD_DESCRIPTIONS = {
@@ -578,6 +762,20 @@ function loadBasicSettings() {
       normalizePokemonIncenseByDay(
         basicSettings.pokemonIncenseByDay
       );
+    basicSettings.splitIncenseByDay =
+      normalizeIncenseByDay(basicSettings.splitIncenseByDay);
+    basicSettings.splitPokemonIncenseByDay =
+      normalizePokemonIncenseByDay(
+        basicSettings.splitPokemonIncenseByDay
+      );
+    basicSettings.specialPickupByDay =
+      normalizeSpecialPickupByDay(
+        basicSettings.specialPickupByDay
+      );
+    basicSettings.splitSpecialPickupByDay =
+      normalizeSpecialPickupByDay(
+        basicSettings.splitSpecialPickupByDay
+      );
     if (!["energy", "dreamShards"].includes(basicSettings.weeklyGoal)) {
       basicSettings.weeklyGoal = "energy";
     }
@@ -631,10 +829,37 @@ function loadSleepSettings() {
       return;
     }
 
+    const parsedData = JSON.parse(savedData);
     sleepSettings = {
       ...DEFAULT_SLEEP_SETTINGS,
-      ...JSON.parse(savedData)
+      ...parsedData
     };
+    // 曜日別計測開始が無い旧データは共通設定を全曜日に引き継ぐ
+    sleepSettings.goPlusMeasureStartByDay =
+      normalizeMeasureStartByDay(
+        parsedData.goPlusMeasureStartByDay,
+        sleepSettings.goPlusMeasureStartTime
+      );
+    // 曜日別の計測終了・分割睡眠が無い旧データは
+    // 共通設定を全曜日に引き継ぐ
+    sleepSettings.goPlusMeasureEndByDay =
+      normalizeTimeByDay(
+        parsedData.goPlusMeasureEndByDay,
+        sleepSettings.goPlusMeasureEndTime,
+        "07:30"
+      );
+    sleepSettings.splitSleepBedtimeByDay =
+      normalizeTimeByDay(
+        parsedData.splitSleepBedtimeByDay,
+        sleepSettings.splitSleepBedtime,
+        "14:00"
+      );
+    sleepSettings.splitSleepWakeTimeByDay =
+      normalizeTimeByDay(
+        parsedData.splitSleepWakeTimeByDay,
+        sleepSettings.splitSleepWakeTime,
+        "15:30"
+      );
     sleepSettings.goPlusFriendshipLevel = Math.min(
       20,
       Math.max(
@@ -1353,6 +1578,79 @@ function updateSleepAllDuration() {
    30. 分割睡眠の睡眠時間・スコアを更新
 ========================================= */
 
+// 曜日別の分割睡眠2回目の入力欄を作成する
+function createSplitSleepByDayInputs() {
+  const container = document.getElementById("splitSleepByDay");
+  if (!container || container.childElementCount > 0) return;
+  SLEEP_DAYS.forEach((day, dayIndex) => {
+    const row = document.createElement("div");
+    row.className = "time-by-day-row";
+    const label = document.createElement("label");
+    label.textContent = day.label.replace("曜日", "");
+    label.htmlFor = `splitSleepBedtime${day.key}`;
+    const bedtimeInput = document.createElement("input");
+    bedtimeInput.type = "time";
+    bedtimeInput.id = `splitSleepBedtime${day.key}`;
+    bedtimeInput.dataset.dayIndex = String(dayIndex);
+    bedtimeInput.title = `${day.label}の2回目の就寝時刻`;
+    const separator = document.createElement("span");
+    separator.textContent = "〜";
+    const wakeInput = document.createElement("input");
+    wakeInput.type = "time";
+    wakeInput.id = `splitSleepWakeTime${day.key}`;
+    wakeInput.dataset.dayIndex = String(dayIndex);
+    wakeInput.title = `${day.label}の2回目の起床時刻`;
+    bedtimeInput.addEventListener(
+      "change",
+      updateSplitSleepDuration
+    );
+    wakeInput.addEventListener(
+      "change",
+      updateSplitSleepDuration
+    );
+    row.append(label, bedtimeInput, separator, wakeInput);
+    container.appendChild(row);
+  });
+}
+
+function readSplitSleepByDayFromInputs(
+  fallbackBedtime,
+  fallbackWakeTime
+) {
+  const bedtimes = [];
+  const wakeTimes = [];
+  SLEEP_DAYS.forEach(day => {
+    const bedtime = document.getElementById(
+      `splitSleepBedtime${day.key}`
+    );
+    const wakeTime = document.getElementById(
+      `splitSleepWakeTime${day.key}`
+    );
+    bedtimes.push(
+      bedtime && bedtime.value
+        ? bedtime.value
+        : fallbackBedtime
+    );
+    wakeTimes.push(
+      wakeTime && wakeTime.value
+        ? wakeTime.value
+        : fallbackWakeTime
+    );
+  });
+  return {
+    bedtimes: normalizeTimeByDay(
+      bedtimes,
+      fallbackBedtime,
+      "14:00"
+    ),
+    wakeTimes: normalizeTimeByDay(
+      wakeTimes,
+      fallbackWakeTime,
+      "15:30"
+    )
+  };
+}
+
 function updateSplitSleepDuration() {
   const bedtime = document.getElementById("splitSleepBedtime");
   const wakeTime = document.getElementById("splitSleepWakeTime");
@@ -1360,14 +1658,33 @@ function updateSplitSleepDuration() {
 
   if (!bedtime || !wakeTime || !duration) return;
 
-  const minutes = calculateSleepDuration(
+  const byDay = readSplitSleepByDayFromInputs(
     bedtime.value,
     wakeTime.value
   );
-
-  duration.textContent = formatSleepDuration(minutes);
+  const minutesByDay = byDay.bedtimes.map((value, day) =>
+    calculateSleepDuration(value, byDay.wakeTimes[day])
+  );
+  const allSame = minutesByDay.every(
+    minutes => minutes === minutesByDay[0]
+  );
+  if (allSame) {
+    duration.textContent =
+      formatSleepDuration(minutesByDay[0]);
+  } else {
+    const dayNames = ["月", "火", "水", "木", "金", "土", "日"];
+    duration.textContent = minutesByDay
+      .map(
+        (minutes, day) =>
+          `${dayNames[day]} ${formatSleepDuration(minutes)}`
+      )
+      .join("／");
+  }
 
   updateSplitSleepScoreDisplay();
+  SLEEP_DAYS.forEach(day => {
+    updateWeekdaySplitScore(day.key);
+  });
 }
 
 
@@ -1383,9 +1700,13 @@ function updateSplitSleepScoreDisplay() {
     ""
   );
 
-  const splitDuration = calculateSleepDuration(
+  const splitByDay = readSplitSleepByDayFromInputs(
     document.getElementById("splitSleepBedtime")?.value,
     document.getElementById("splitSleepWakeTime")?.value
+  );
+  const splitDurations = splitByDay.bedtimes.map(
+    (value, day) =>
+      calculateSleepDuration(value, splitByDay.wakeTimes[day])
   );
 
   if (!enabled || !enabled.checked) {
@@ -1402,13 +1723,33 @@ function updateSplitSleepScoreDisplay() {
       document.getElementById("sleepAllWakeTime")?.value
     );
 
-    const scores = calculateSplitSleepScores(
-      firstDuration,
-      splitDuration
-    );
-
-    scoreElement.textContent =
-      `2回目のスコア：${scores.secondScore}点 / 合計：${scores.totalScore}点`;
+    if (
+      splitDurations.every(
+        minutes => minutes === splitDurations[0]
+      )
+    ) {
+      const scores = calculateSplitSleepScores(
+        firstDuration,
+        splitDurations[0]
+      );
+      scoreElement.textContent =
+        `2回目のスコア：${scores.secondScore}点 / 合計：${scores.totalScore}点`;
+    } else {
+      // 2回目が曜日別に違う場合は、2回目の曜日の昼間と
+      // 前夜の1回目を組にして曜日ごとに表示する
+      const dayNames = ["月", "火", "水", "木", "金", "土", "日"];
+      scoreElement.textContent =
+        "2回目のスコア（曜日別）：" +
+        splitDurations
+          .map((minutes, day) => {
+            const scores = calculateSplitSleepScores(
+              firstDuration,
+              minutes
+            );
+            return `${dayNames[day]} ${scores.secondScore}点（合計${scores.totalScore}点）`;
+          })
+          .join("／");
+    }
 
   } else {
     // 曜日別設定では曜日ごとに合計点が異なる
@@ -1523,9 +1864,21 @@ function updateWeekdaySplitScore(dayKey) {
     document.getElementById(`sleep${dayKey}WakeTime`)?.value
   );
 
+  // その曜日の夜の1回目と、翌日の昼間の2回目を組にする
+  const dayIndex = SLEEP_DAYS.findIndex(
+    day => day.key === dayKey
+  );
+  const nextDayKey =
+    SLEEP_DAYS[(dayIndex + 1) % 7].key;
   const splitDuration = calculateSleepDuration(
-    document.getElementById("splitSleepBedtime")?.value,
-    document.getElementById("splitSleepWakeTime")?.value
+    document.getElementById(
+      `splitSleepBedtime${nextDayKey}`
+    )?.value ||
+      document.getElementById("splitSleepBedtime")?.value,
+    document.getElementById(
+      `splitSleepWakeTime${nextDayKey}`
+    )?.value ||
+      document.getElementById("splitSleepWakeTime")?.value
   );
 
   const scoreLabel = document.getElementById(
@@ -1646,7 +1999,66 @@ function updateSplitSleepDisplay() {
 }
 
 
-// Pokémon GO Plus+の計測時間と睡眠スコアを表示する
+// 曜日別の計測開始・終了時刻の入力欄を作成する。
+// 行の曜日は計測を開始する夜の曜日で、終了は翌朝の時刻
+function createGoPlusMeasureStartInputs() {
+  const container = document.getElementById(
+    "goPlusMeasureStartByDay"
+  );
+  if (!container || container.childElementCount > 0) return;
+  SLEEP_DAYS.forEach((day, dayIndex) => {
+    const row = document.createElement("div");
+    row.className = "time-by-day-row";
+    const label = document.createElement("label");
+    label.textContent = day.label.replace("曜日", "");
+    label.htmlFor = `goPlusMeasureStart${day.key}`;
+    const startInput = document.createElement("input");
+    startInput.type = "time";
+    startInput.id = `goPlusMeasureStart${day.key}`;
+    startInput.dataset.dayIndex = String(dayIndex);
+    startInput.title =
+      `${day.label}の夜の計測開始時刻`;
+    const separator = document.createElement("span");
+    separator.textContent = "〜";
+    const endInput = document.createElement("input");
+    endInput.type = "time";
+    endInput.id = `goPlusMeasureEnd${day.key}`;
+    endInput.dataset.dayIndex = String(dayIndex);
+    endInput.title =
+      `${day.label}の夜に開始した計測の翌朝の終了時刻`;
+    startInput.addEventListener(
+      "change",
+      updateGoPlusMeasureDuration
+    );
+    endInput.addEventListener(
+      "change",
+      updateGoPlusMeasureDuration
+    );
+    row.append(label, startInput, separator, endInput);
+    container.appendChild(row);
+  });
+}
+
+function readGoPlusMeasureStartByDayFromInputs(fallback) {
+  return SLEEP_DAYS.map(day => {
+    const input = document.getElementById(
+      `goPlusMeasureStart${day.key}`
+    );
+    return input && input.value ? input.value : fallback;
+  });
+}
+
+function readGoPlusMeasureEndByDayFromInputs(fallback) {
+  return SLEEP_DAYS.map(day => {
+    const input = document.getElementById(
+      `goPlusMeasureEnd${day.key}`
+    );
+    return input && input.value ? input.value : fallback;
+  });
+}
+
+// Pokémon GO Plus+の計測時間と睡眠スコアを表示する。
+// 曜日別に開始・終了時刻が違う場合は曜日ごとの内訳を出す
 function updateGoPlusMeasureDuration() {
   const start = document.getElementById("goPlusMeasureStartTime");
   const end = document.getElementById("goPlusMeasureEndTime");
@@ -1655,10 +2067,41 @@ function updateGoPlusMeasureDuration() {
 
   if (!start || !end || !duration || !score) return;
 
-  const minutes = calculateSleepDuration(start.value, end.value);
-
-  duration.textContent = formatSleepDuration(minutes);
-  score.textContent = calculateSleepScore(minutes);
+  const startByDay = normalizeMeasureStartByDay(
+    readGoPlusMeasureStartByDayFromInputs(start.value),
+    start.value
+  );
+  const endByDay = normalizeTimeByDay(
+    readGoPlusMeasureEndByDayFromInputs(end.value),
+    end.value,
+    "07:30"
+  );
+  const minutesByDay = startByDay.map((value, day) =>
+    calculateSleepDuration(value, endByDay[day])
+  );
+  const allSame = minutesByDay.every(
+    minutes => minutes === minutesByDay[0]
+  );
+  if (allSame) {
+    duration.textContent =
+      formatSleepDuration(minutesByDay[0]);
+    score.textContent =
+      calculateSleepScore(minutesByDay[0]);
+    return;
+  }
+  const dayNames = ["月", "火", "水", "木", "金", "土", "日"];
+  duration.textContent = minutesByDay
+    .map(
+      (minutes, day) =>
+        `${dayNames[day]} ${formatSleepDuration(minutes)}`
+    )
+    .join("／");
+  score.textContent = minutesByDay
+    .map(
+      (minutes, day) =>
+        `${dayNames[day]}${calculateSleepScore(minutes)}`
+    )
+    .join("／");
 }
 
 
@@ -1684,11 +2127,29 @@ function setupGoPlus() {
   }
 
   if (start) {
-    start.addEventListener("change", updateGoPlusMeasureDuration);
+    // 一括設定を変更したら曜日別にも反映する
+    start.addEventListener("change", () => {
+      SLEEP_DAYS.forEach(day => {
+        const input = document.getElementById(
+          `goPlusMeasureStart${day.key}`
+        );
+        if (input) input.value = start.value;
+      });
+      updateGoPlusMeasureDuration();
+    });
   }
 
   if (end) {
-    end.addEventListener("change", updateGoPlusMeasureDuration);
+    // 一括設定を変更したら曜日別にも反映する
+    end.addEventListener("change", () => {
+      SLEEP_DAYS.forEach(day => {
+        const input = document.getElementById(
+          `goPlusMeasureEnd${day.key}`
+        );
+        if (input) input.value = end.value;
+      });
+      updateGoPlusMeasureDuration();
+    });
   }
 }
 
@@ -1727,12 +2188,39 @@ function renderSleepSettings() {
     splitEnabled.checked = Boolean(sleepSettings.splitSleepEnabled);
   }
 
+  createSplitSleepByDayInputs();
+  const splitBedtimeByDay = normalizeTimeByDay(
+    sleepSettings.splitSleepBedtimeByDay,
+    sleepSettings.splitSleepBedtime,
+    "14:00"
+  );
+  const splitWakeTimeByDay = normalizeTimeByDay(
+    sleepSettings.splitSleepWakeTimeByDay,
+    sleepSettings.splitSleepWakeTime,
+    "15:30"
+  );
+  SLEEP_DAYS.forEach((day, dayIndex) => {
+    const bedtimeInput = document.getElementById(
+      `splitSleepBedtime${day.key}`
+    );
+    const wakeInput = document.getElementById(
+      `splitSleepWakeTime${day.key}`
+    );
+    if (bedtimeInput) {
+      bedtimeInput.value = splitBedtimeByDay[dayIndex];
+    }
+    if (wakeInput) {
+      wakeInput.value = splitWakeTimeByDay[dayIndex];
+    }
+  });
+
   if (splitBedtime) {
-    splitBedtime.value = sleepSettings.splitSleepBedtime;
+    // 一括欄は月曜の値を出す
+    splitBedtime.value = splitBedtimeByDay[0];
   }
 
   if (splitWakeTime) {
-    splitWakeTime.value = sleepSettings.splitSleepWakeTime;
+    splitWakeTime.value = splitWakeTimeByDay[0];
   }
 
   const goPlus = document.getElementById("goPlusEnabled");
@@ -1746,14 +2234,38 @@ function renderSleepSettings() {
   const goPlusEnd =
     document.getElementById("goPlusMeasureEndTime");
 
+  createGoPlusMeasureStartInputs();
+  const measureStartByDay = normalizeMeasureStartByDay(
+    sleepSettings.goPlusMeasureStartByDay,
+    sleepSettings.goPlusMeasureStartTime
+  );
+  const measureEndByDay = normalizeTimeByDay(
+    sleepSettings.goPlusMeasureEndByDay,
+    sleepSettings.goPlusMeasureEndTime,
+    "07:30"
+  );
+  SLEEP_DAYS.forEach((day, dayIndex) => {
+    const startInput = document.getElementById(
+      `goPlusMeasureStart${day.key}`
+    );
+    if (startInput) {
+      startInput.value = measureStartByDay[dayIndex];
+    }
+    const endInput = document.getElementById(
+      `goPlusMeasureEnd${day.key}`
+    );
+    if (endInput) {
+      endInput.value = measureEndByDay[dayIndex];
+    }
+  });
+
   if (goPlusStart) {
-    goPlusStart.value =
-      sleepSettings.goPlusMeasureStartTime || "23:00";
+    // 一括欄は全曜日同じならその値、違う場合は月曜の値を出す
+    goPlusStart.value = measureStartByDay[0];
   }
 
   if (goPlusEnd) {
-    goPlusEnd.value =
-      sleepSettings.goPlusMeasureEndTime || "07:30";
+    goPlusEnd.value = measureEndByDay[0];
   }
 
   const goPlusFriendship = document.getElementById(
@@ -1812,11 +2324,28 @@ function setupSleepDurationEvents() {
   const splitWakeTime = document.getElementById("splitSleepWakeTime");
 
   if (splitBedtime) {
-    splitBedtime.addEventListener("change", updateSplitSleepDuration);
+    // 一括設定を変更したら曜日別にも反映する
+    splitBedtime.addEventListener("change", () => {
+      SLEEP_DAYS.forEach(day => {
+        const input = document.getElementById(
+          `splitSleepBedtime${day.key}`
+        );
+        if (input) input.value = splitBedtime.value;
+      });
+      updateSplitSleepDuration();
+    });
   }
 
   if (splitWakeTime) {
-    splitWakeTime.addEventListener("change", updateSplitSleepDuration);
+    splitWakeTime.addEventListener("change", () => {
+      SLEEP_DAYS.forEach(day => {
+        const input = document.getElementById(
+          `splitSleepWakeTime${day.key}`
+        );
+        if (input) input.value = splitWakeTime.value;
+      });
+      updateSplitSleepDuration();
+    });
   }
 }
 
@@ -1902,12 +2431,20 @@ function setupSleepSettings() {
     newSettings.splitSleepEnabled =
       Boolean(splitEnabled && splitEnabled.checked);
 
-    if (splitBedtime) {
-      newSettings.splitSleepBedtime = splitBedtime.value;
-    }
-
-    if (splitWakeTime) {
-      newSettings.splitSleepWakeTime = splitWakeTime.value;
+    if (splitBedtime && splitWakeTime) {
+      const splitByDay = readSplitSleepByDayFromInputs(
+        splitBedtime.value,
+        splitWakeTime.value
+      );
+      newSettings.splitSleepBedtimeByDay =
+        splitByDay.bedtimes;
+      newSettings.splitSleepWakeTimeByDay =
+        splitByDay.wakeTimes;
+      // 旧形式との互換のため共通設定は月曜の値と同期する
+      newSettings.splitSleepBedtime =
+        splitByDay.bedtimes[0];
+      newSettings.splitSleepWakeTime =
+        splitByDay.wakeTimes[0];
     }
 
     const goPlus = document.getElementById("goPlusEnabled");
@@ -1921,11 +2458,30 @@ function setupSleepSettings() {
       document.getElementById("goPlusMeasureEndTime");
 
     if (goPlusStart) {
-      newSettings.goPlusMeasureStartTime = goPlusStart.value;
+      newSettings.goPlusMeasureStartByDay =
+        normalizeMeasureStartByDay(
+          readGoPlusMeasureStartByDayFromInputs(
+            goPlusStart.value
+          ),
+          goPlusStart.value
+        );
+      // 旧形式との互換のため共通設定は月曜の値と同期する
+      newSettings.goPlusMeasureStartTime =
+        newSettings.goPlusMeasureStartByDay[0];
     }
 
     if (goPlusEnd) {
-      newSettings.goPlusMeasureEndTime = goPlusEnd.value;
+      newSettings.goPlusMeasureEndByDay =
+        normalizeTimeByDay(
+          readGoPlusMeasureEndByDayFromInputs(
+            goPlusEnd.value
+          ),
+          goPlusEnd.value,
+          "07:30"
+        );
+      // 旧形式との互換のため共通設定は月曜の夜分の値と同期する
+      newSettings.goPlusMeasureEndTime =
+        newSettings.goPlusMeasureEndByDay[0];
     }
 
     const goPlusFriendship = document.getElementById(
@@ -1977,25 +2533,68 @@ function setupSleepSettings() {
     }
 
     if (newSettings.goPlusEnabled) {
-      const duration = calculateSleepDuration(
-        newSettings.goPlusMeasureStartTime,
-        newSettings.goPlusMeasureEndTime
+      const startByDay = normalizeMeasureStartByDay(
+        newSettings.goPlusMeasureStartByDay,
+        newSettings.goPlusMeasureStartTime
+      );
+      const endByDay = normalizeTimeByDay(
+        newSettings.goPlusMeasureEndByDay,
+        newSettings.goPlusMeasureEndTime,
+        "07:30"
+      );
+      const invalidDay = startByDay.findIndex(
+        (startTime, day) => {
+          const duration = calculateSleepDuration(
+            startTime,
+            endByDay[day]
+          );
+          return (
+            duration === null ||
+            duration <= 0 ||
+            duration > 1440
+          );
+        }
       );
 
-      if (duration === null || duration <= 0 || duration > 1440) {
-        alert("Pokémon GO Plus+の計測開始・終了時刻を確認してください。");
+      if (invalidDay >= 0) {
+        alert(
+          `Pokémon GO Plus+の${SLEEP_DAYS[invalidDay].label}の` +
+          "計測開始・終了時刻を確認してください。"
+        );
         return;
       }
     }
 
     if (newSettings.splitSleepEnabled) {
-      const duration = calculateSleepDuration(
+      const bedtimeByDay = normalizeTimeByDay(
+        newSettings.splitSleepBedtimeByDay,
         newSettings.splitSleepBedtime,
-        newSettings.splitSleepWakeTime
+        "14:00"
+      );
+      const wakeTimeByDay = normalizeTimeByDay(
+        newSettings.splitSleepWakeTimeByDay,
+        newSettings.splitSleepWakeTime,
+        "15:30"
+      );
+      const invalidDay = bedtimeByDay.findIndex(
+        (bedtime, day) => {
+          const duration = calculateSleepDuration(
+            bedtime,
+            wakeTimeByDay[day]
+          );
+          return (
+            duration === null ||
+            duration <= 0 ||
+            duration > 1440
+          );
+        }
       );
 
-      if (duration === null || duration <= 0 || duration > 1440) {
-        alert("分割睡眠の就寝時刻と起床時刻を確認してください。");
+      if (invalidDay >= 0) {
+        alert(
+          `分割睡眠の${SLEEP_DAYS[invalidDay].label}の` +
+          "就寝時刻と起床時刻を確認してください。"
+        );
         return;
       }
     }
@@ -3241,12 +3840,8 @@ function getAverageSleepMinutes() {
   let average = count > 0 ? total / count : 510;
 
   if (sleepSettings.splitSleepEnabled) {
-    const split = calculateSleepDuration(
-      sleepSettings.splitSleepBedtime,
-      sleepSettings.splitSleepWakeTime
-    );
-
-    if (split) average += split;
+    // 単体評価・げんき近似用に曜日平均を加算する
+    average += getSplitSleepMinutes();
   }
 
   return Math.min(average, 1439);
@@ -3261,30 +3856,80 @@ function getGenkiTimeFactor(genki) {
   return 1;
 }
 
-// 睡眠スコア計算に使う計測時間（分）を取得する
-// Pokémon GO Plus+使用時は計測開始〜終了、未使用時は実際の睡眠時間
-function getMeasurementMinutes() {
+// その曜日の夜の1回目の睡眠時間（分）。
+// Pokémon GO Plus+使用時は曜日別の計測開始〜計測終了、
+// 未使用時は実際の就寝〜起床
+function getMainSleepMinutes(dayIndex) {
+  const dayKeys = [
+    "Monday", "Tuesday", "Wednesday", "Thursday",
+    "Friday", "Saturday", "Sunday"
+  ];
+  const dayKey = dayKeys[((dayIndex % 7) + 7) % 7];
   if (sleepSettings.goPlusEnabled) {
     const minutes = calculateSleepDuration(
-      sleepSettings.goPlusMeasureStartTime,
-      sleepSettings.goPlusMeasureEndTime
+      getGoPlusMeasureStartTime(dayIndex),
+      getGoPlusMeasureEndTime(dayIndex)
     );
+    if (minutes) return minutes;
+  }
+  return calculateSleepDuration(
+    sleepSettings[`sleep${dayKey}Bedtime`] ||
+      sleepSettings.sleepAllBedtime,
+    sleepSettings[`sleep${dayKey}WakeTime`] ||
+      sleepSettings.sleepAllWakeTime
+  ) || 510;
+}
 
-    if (minutes) {
-      // 分割睡眠の2回目は実際の睡眠時間で計測する前提
-      let total = minutes;
-
-      if (sleepSettings.splitSleepEnabled) {
-        const split = calculateSleepDuration(
-          sleepSettings.splitSleepBedtime,
-          sleepSettings.splitSleepWakeTime
-        );
-
-        if (split) total += split;
-      }
-
-      return Math.min(total, 1439);
+// 分割睡眠2回目（その曜日の昼間）の睡眠時間（分）。
+// 無効なら0。曜日を指定しない場合は曜日平均
+// （単体評価・げんき近似用）
+function getSplitSleepMinutes(dayIndex) {
+  if (!sleepSettings.splitSleepEnabled) return 0;
+  if (dayIndex === undefined || dayIndex === null) {
+    let total = 0;
+    for (let day = 0; day < 7; day++) {
+      total += getSplitSleepMinutes(day);
     }
+    return total / 7;
+  }
+  return calculateSleepDuration(
+    getSplitSleepBedtime(dayIndex),
+    getSplitSleepWakeTime(dayIndex)
+  ) || 0;
+}
+
+// 睡眠スコア（0〜100、丸めなし）。1回目はその曜日の夜、
+// 2回目はその曜日の昼間で、前夜の1回目の残り点数が上限
+function getSleepScoreForSession(dayIndex, session) {
+  if (session === "split") {
+    const splitMinutes = getSplitSleepMinutes(dayIndex);
+    if (!splitMinutes) return 0;
+    const firstScore = getSleepScoreForSession(
+      dayIndex - 1,
+      "main"
+    );
+    return Math.min(
+      (splitMinutes / 510) * 100,
+      Math.max(0, 100 - firstScore)
+    );
+  }
+  return Math.min(
+    100,
+    (getMainSleepMinutes(dayIndex) / 510) * 100
+  );
+}
+
+// 睡眠スコア計算に使う計測時間（分）を取得する。
+// 単体評価・げんき近似用に、1回目は曜日平均、分割睡眠の
+// 2回目は実際の睡眠時間で計測する前提で加算する
+function getMeasurementMinutes() {
+  if (sleepSettings.goPlusEnabled) {
+    let total = 0;
+    for (let day = 0; day < 7; day++) {
+      total += getMainSleepMinutes(day);
+    }
+    total = total / 7 + getSplitSleepMinutes();
+    return Math.min(total, 1439);
   }
 
   return getAverageSleepMinutes();
@@ -4457,6 +5102,20 @@ function minutesToClock(minutes) {
   return `${hour}:${minute}`;
 }
 
+// 食事時刻を起きている時間帯へ寄せる。
+// 起床より前の朝食時刻（例：朝食6:30・起床7:00）を翌日扱いに
+// すると食事自体が消えてしまうため、その場合は起床時に作る。
+// 就寝より後の食事時刻は就寝前に作る。深夜0時台の食事で
+// 就寝が深夜1時等なら、翌日分として起きている間に収まる
+function normalizeMealPoint(minutes, wake, bedtime) {
+  if (minutes === null || minutes === undefined) return null;
+  let point = minutes;
+  if (point < wake && point + 1440 <= bedtime) {
+    point += 1440;
+  }
+  return Math.min(bedtime, Math.max(wake, point));
+}
+
 // 1日の編成変更可能タイミングを求める。
 // 緩め：起床時・朝食後・昼食後・夕食後・就寝前の5回。
 // 最高効率：タップ頻度の間隔ごと＋食事時間（起きている間のみ）
@@ -4475,11 +5134,7 @@ function getSwapSchedule(dayIndex = 0) {
     sleepSettings[`sleep${dayKey}Bedtime`]
   ) ?? 1380;
   const bedtime = bedtimeRaw <= wake ? bedtimeRaw + 1440 : bedtimeRaw;
-  const mealTimes = cookingSettings.mealTimes || {
-    breakfast: "08:00",
-    lunch: "13:00",
-    dinner: "19:00"
-  };
+  const mealTimes = getMealTimesForDay(dayIndex);
   const meals = [
     ["朝食後", mealTimes.breakfast],
     ["昼食後", mealTimes.lunch],
@@ -4489,9 +5144,10 @@ function getSwapSchedule(dayIndex = 0) {
     .filter(item => item.minutes !== null)
     .map(item => ({
       label: item.label,
-      minutes:
-        item.minutes < wake ? item.minutes + 1440 : item.minutes
+      minutes: normalizeMealPoint(item.minutes, wake, bedtime)
     }))
+    // 起床時・就寝前に寄せた食事は、その時刻の編成決定と
+    // 重なるため食事後の決定ポイントとしては追加しない
     .filter(item => item.minutes > wake && item.minutes < bedtime)
     .sort((a, b) => a.minutes - b.minutes);
 
@@ -5866,11 +6522,16 @@ function createDefaultCookingSettings() {
 
   return {
     category: "curry",
+    // 食事時間（全曜日共通の旧設定。曜日別が無い旧データの
+    // 移行元として残し、保存時は月曜の値と同期する）
     mealTimes: {
       breakfast: "08:00",
       lunch: "13:00",
       dinner: "19:00"
     },
+    // 食事時間の曜日別設定（月〜日。空の場合は共通設定を
+    // 全曜日に引き継ぐ）
+    mealTimesByDay: [],
     initialPotExpansion: "",
     initialTastyChance: "70",
     ingredientStock,
@@ -5961,6 +6622,24 @@ function loadCookingSettings() {
           defaults.mealTimes.dinner
         )
       },
+      // 曜日別が無い旧データは共通設定を全曜日に引き継ぐ
+      mealTimesByDay: normalizeMealTimesByDay(
+        parsedData.mealTimesByDay,
+        {
+          breakfast: normalizeMealTime(
+            savedMealTimes.breakfast,
+            defaults.mealTimes.breakfast
+          ),
+          lunch: normalizeMealTime(
+            savedMealTimes.lunch,
+            defaults.mealTimes.lunch
+          ),
+          dinner: normalizeMealTime(
+            savedMealTimes.dinner,
+            defaults.mealTimes.dinner
+          )
+        }
+      ),
       initialPotExpansion:
         parsedData.initialPotExpansion === "" ||
         parsedData.initialPotExpansion === undefined
@@ -6067,6 +6746,41 @@ function updateCookingStatus(message) {
   }
 }
 
+// 曜日別の食事時間の入力欄を作成する（朝食・昼食・夕食）
+function createMealTimesByDayInputs() {
+  const container = document.getElementById("mealTimesByDay");
+  if (!container || container.childElementCount > 0) return;
+  const mealLabels = {
+    breakfast: "朝",
+    lunch: "昼",
+    dinner: "夜"
+  };
+  SLEEP_DAYS.forEach((day, dayIndex) => {
+    const row = document.createElement("div");
+    row.className = "time-by-day-row";
+    const label = document.createElement("label");
+    label.textContent = day.label.replace("曜日", "");
+    label.htmlFor =
+      `mealTime${day.key}Breakfast`;
+    row.appendChild(label);
+    MEAL_TIME_KEYS.forEach(key => {
+      const mealLabel = document.createElement("span");
+      mealLabel.textContent = mealLabels[key];
+      const input = document.createElement("input");
+      input.type = "time";
+      input.id =
+        `mealTime${day.key}` +
+        key[0].toUpperCase() + key.slice(1);
+      input.dataset.dayIndex = String(dayIndex);
+      input.dataset.mealKey = key;
+      input.title =
+        `${day.label}の${mealLabels[key]}食の時間`;
+      row.append(mealLabel, input);
+    });
+    container.appendChild(row);
+  });
+}
+
 function renderCookingSettings() {
   const categorySelect = document.getElementById("cookingCategory");
 
@@ -6084,15 +6798,35 @@ function renderCookingSettings() {
     }
   });
 
+  createMealTimesByDayInputs();
+  const mealTimesByDay = normalizeMealTimesByDay(
+    cookingSettings.mealTimesByDay,
+    cookingSettings.mealTimes
+  );
+  cookingSettings.mealTimesByDay = mealTimesByDay;
+  // 旧形式との互換のため共通設定は月曜の値と同期する
+  cookingSettings.mealTimes = { ...mealTimesByDay[0] };
   [
     ["mealTimeBreakfast", "breakfast"],
     ["mealTimeLunch", "lunch"],
     ["mealTimeDinner", "dinner"]
   ].forEach(([elementId, key]) => {
     const input = document.getElementById(elementId);
-    if (input && cookingSettings.mealTimes) {
-      input.value = cookingSettings.mealTimes[key];
+    if (input) {
+      // 一括欄は月曜の値を出す
+      input.value = mealTimesByDay[0][key];
     }
+  });
+  SLEEP_DAYS.forEach((day, dayIndex) => {
+    MEAL_TIME_KEYS.forEach(key => {
+      const input = document.getElementById(
+        `mealTime${day.key}` +
+          key[0].toUpperCase() + key.slice(1)
+      );
+      if (input) {
+        input.value = mealTimesByDay[dayIndex][key];
+      }
+    });
   });
 
   const initialPotInput =
@@ -6387,7 +7121,22 @@ function setupCookingSettings() {
     });
   }
 
-  // 食事時間の変更（自動保存）
+  // 食事時間の変更（自動保存）。
+  // 一括欄を変更すると全曜日のその食事に反映し、
+  // 曜日別欄はその曜日だけを変更する
+  function ensureMealTimesByDay() {
+    cookingSettings.mealTimesByDay =
+      normalizeMealTimesByDay(
+        cookingSettings.mealTimesByDay,
+        cookingSettings.mealTimes
+      );
+    return cookingSettings.mealTimesByDay;
+  }
+  function syncCommonMealTimes() {
+    cookingSettings.mealTimes = {
+      ...ensureMealTimesByDay()[0]
+    };
+  }
   [
     ["mealTimeBreakfast", "breakfast"],
     ["mealTimeLunch", "lunch"],
@@ -6397,17 +7146,46 @@ function setupCookingSettings() {
     if (!input) return;
     input.addEventListener("change", () => {
       if (!/^\d{2}:\d{2}$/.test(input.value)) return;
-      if (!cookingSettings.mealTimes) {
-        cookingSettings.mealTimes = {
-          breakfast: "08:00",
-          lunch: "13:00",
-          dinner: "19:00"
-        };
-      }
-      cookingSettings.mealTimes[key] = input.value;
+      const byDay = ensureMealTimesByDay();
+      byDay.forEach(entry => {
+        entry[key] = input.value;
+      });
+      syncCommonMealTimes();
+      SLEEP_DAYS.forEach(day => {
+        const dayInput = document.getElementById(
+          `mealTime${day.key}` +
+            key[0].toUpperCase() + key.slice(1)
+        );
+        if (dayInput) dayInput.value = input.value;
+      });
       if (saveCookingSettings()) {
         updateCookingStatus("食事時間を保存しました。");
       }
+    });
+  });
+  SLEEP_DAYS.forEach((day, dayIndex) => {
+    MEAL_TIME_KEYS.forEach(key => {
+      const input = document.getElementById(
+        `mealTime${day.key}` +
+          key[0].toUpperCase() + key.slice(1)
+      );
+      if (!input) return;
+      input.addEventListener("change", () => {
+        if (!/^\d{2}:\d{2}$/.test(input.value)) return;
+        ensureMealTimesByDay()[dayIndex][key] =
+          input.value;
+        syncCommonMealTimes();
+        if (dayIndex === 0) {
+          const bulkInput = document.getElementById(
+            "mealTime" +
+              key[0].toUpperCase() + key.slice(1)
+          );
+          if (bulkInput) bulkInput.value = input.value;
+        }
+        if (saveCookingSettings()) {
+          updateCookingStatus("食事時間を保存しました。");
+        }
+      });
     });
   });
 
@@ -8569,6 +9347,30 @@ function simulateRotation(candidateIndices, options = {}) {
       options.pokemonIncenseByDay ||
         basicSettings.pokemonIncenseByDay
     );
+  // 分割睡眠2回目（昼間）のおこう。1回目とは別枠で、
+  // 分割睡眠ONのときだけリサーチに使う
+  const splitIncenseByDay = normalizeIncenseByDay(
+    options.splitIncenseByDay ||
+      basicSettings.splitIncenseByDay
+  );
+  const splitPokemonIncenseByDay =
+    normalizePokemonIncenseByDay(
+      options.splitPokemonIncenseByDay ||
+        basicSettings.splitPokemonIncenseByDay
+    );
+  // 特別ピックアップ出現の指定（その曜日の夜の1回目）
+  const specialPickupByDay = normalizeSpecialPickupByDay(
+    options.specialPickupByDay ||
+      basicSettings.specialPickupByDay
+  );
+  // 分割睡眠2回目（昼間）の特別ピックアップ出現の指定。
+  // 実仕様では1回目のみだが、ユーザーの希望で2回目にも
+  // 指定でき、指定時は2回目リサーチに反映する
+  const splitSpecialPickupByDay =
+    normalizeSpecialPickupByDay(
+      options.splitSpecialPickupByDay ||
+        basicSettings.splitSpecialPickupByDay
+    );
   const fieldId = fieldSettings.selectedField || "greengrass";
   const fieldBonus = Number(getFieldData(fieldId).bonus) || 0;
   const allBonuses = getEventAllBonuses();
@@ -8749,6 +9551,10 @@ function simulateRotation(candidateIndices, options = {}) {
   const researchRankCapReached =
     Number(basicSettings.researchRank) >= RESEARCH_RANK_CAP;
   const researchByDay = [];
+  // 分割睡眠の11匹目以降半減用に、前夜1回目リサーチの
+  // 出現数（通常＋ポケモンのおこう＋いいキャンプチケット）を
+  // 保持する。計算期間外の前夜分は不明として扱う
+  let previousMainResearch = null;
   // 計測開始時点の累計エナジー（その夜のリサーチ用）
   let measureStartEnergy = null;
   let currentDayIndex = 0;
@@ -8758,6 +9564,72 @@ function simulateRotation(candidateIndices, options = {}) {
   const nightCapIngredients = {};
   let skillEnergy = 0;
   let cookingEnergy = 0;
+  // 計算期間（基本設定の開始曜日・開始時刻〜終了曜日・終了時刻）。
+  // 時刻は月曜0:00を0とする絶対分で扱い、終了が開始以前なら
+  // 翌週の同じ曜日・時刻として扱う（最大1週間）。
+  // 初期設定の月曜4:00〜翌週月曜3:00は、週境界（翌週月曜4:00）
+  // までの1週間を表す従来条件として扱い、月曜開始の従来結果を
+  // 変えない。それ以外の期間は入力通りに切り取る
+  const periodDayOrder = {
+    "1": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 5, "0": 6
+  };
+  const periodStartWeekday =
+    periodDayOrder[String(basicSettings.startDay)] ?? 0;
+  const periodEndWeekday =
+    periodDayOrder[String(basicSettings.endDay)] ?? 0;
+  const periodStartMinute =
+    clockToMinutes(basicSettings.startTime) ?? 240;
+  const periodEndMinute =
+    clockToMinutes(basicSettings.endTime) ?? 180;
+  const periodStartAbs =
+    periodStartWeekday * 1440 + periodStartMinute;
+  let periodEndAbsInput =
+    periodEndWeekday * 1440 + periodEndMinute;
+  if (periodEndAbsInput <= periodStartAbs) {
+    periodEndAbsInput += 7 * 1440;
+  }
+  const periodDurationMinutes = Math.min(
+    7 * 1440,
+    periodEndAbsInput - periodStartAbs
+  );
+  const isLegacyFullWeek =
+    periodStartAbs === 240 && periodDurationMinutes === 10020;
+  const periodEndAbs = isLegacyFullWeek
+    ? periodStartAbs + 7 * 1440
+    : periodStartAbs + periodDurationMinutes;
+  const initialEnergy = Math.max(
+    0,
+    Number(basicSettings.startEnergy) || 0
+  );
+  const periodDayNames = ["月", "火", "水", "木", "金", "土", "日"];
+  const period = {
+    startDay: periodDayNames[periodStartWeekday],
+    startTime: minutesToClock(periodStartMinute),
+    endDay: periodDayNames[periodEndWeekday],
+    endTime: minutesToClock(periodEndMinute),
+    startEnergy: initialEnergy,
+    durationMinutes: periodDurationMinutes,
+    startAbs: periodStartAbs,
+    endAbs: periodEndAbs,
+    legacyFullWeek: isLegacyFullWeek,
+    days: []
+  };
+  for (
+    let offset = Math.floor(periodStartAbs / 1440);
+    offset <= Math.floor((periodEndAbs - 1) / 1440);
+    offset++
+  ) {
+    const weekday = ((offset % 7) + 7) % 7;
+    period.days.push({
+      dayOffset: offset,
+      day: periodDayNames[weekday],
+      label:
+        (offset >= 7 ? "翌" : "") + periodDayNames[weekday]
+    });
+  }
+  function cumulativeEnergy() {
+    return initialEnergy + berryEnergy + skillEnergy + cookingEnergy;
+  }
   let potExpansion = 0;
   let tastyChance = 0;
   // 開始時点の鍋拡張・料理チャンスは料理設定の入力値を使う。
@@ -8955,7 +9827,14 @@ function simulateRotation(candidateIndices, options = {}) {
 
   // 区間の絶対時刻（週開始からの分）
   function segmentAbsStart(segCtx) {
-    return (segCtx.day || 0) * 1440 + (segCtx.start || 0);
+    if (segCtx && Number.isFinite(segCtx.absStart)) {
+      return segCtx.absStart;
+    }
+    const offset =
+      segCtx && segCtx.dayOffset !== undefined
+        ? segCtx.dayOffset
+        : (segCtx && segCtx.day) || 0;
+    return offset * 1440 + ((segCtx && segCtx.start) || 0);
   }
   // 鍋容量の実仕様：
   // {(基本容量×イベントボーナス×日曜2倍)＋料理パワーアップ増加分}
@@ -9019,14 +9898,63 @@ function simulateRotation(candidateIndices, options = {}) {
   }
   const meals = [];
   const schedule = [];
-  const energyTimeline = [{ label: "月 起床", total: 0 }];
   const dayNames = ["月", "火", "水", "木", "金", "土", "日"];
-  const mealTimes = cookingSettings.mealTimes || {
-    breakfast: "08:00",
-    lunch: "13:00",
-    dinner: "19:00"
-  };
-
+  // 現在のステップの絶対時刻（スキル発動履歴・推移グラフ用）
+  let currentSimulationAbs = periodStartAbs;
+  const energyTimeline = [
+    {
+      label: `${period.startDay} ${period.startTime} 開始`,
+      total: initialEnergy,
+      abs: periodStartAbs,
+      dayOffset: Math.floor(periodStartAbs / 1440),
+      day: period.startDay
+    }
+  ];
+  // ゆめのかけら累計（スキル分＋リサーチ分）の推移
+  const shardTimeline = [
+    {
+      label: `${period.startDay} ${period.startTime} 開始`,
+      total: 0,
+      abs: periodStartAbs,
+      dayOffset: Math.floor(periodStartAbs / 1440),
+      day: period.startDay
+    }
+  ];
+  // スキル発動履歴（確率試行のみ。期待値版は分数のため対象外）
+  const skillHistory = [];
+  function weekdayFromAbs(abs) {
+    return ((Math.floor(abs / 1440) % 7) + 7) % 7;
+  }
+  function recordSkillActivation(item, ev, count, abs) {
+    if (!monteCarlo || !item || !ev || !(count > 0)) return;
+    const at = Number.isFinite(abs) ? abs : currentSimulationAbs;
+    skillHistory.push({
+      day: dayNames[weekdayFromAbs(at)],
+      dayOffset: Math.floor(at / 1440),
+      time: minutesToClock(at),
+      abs: at,
+      pokemon:
+        (item.pokemon &&
+          (item.pokemon.nickname || item.pokemon.name)) ||
+        "",
+      skill: ev.mainSkill || "",
+      skillKind: ev.skillKind || "other",
+      count
+    });
+  }
+  function recordShardTimeline(label, abs) {
+    const at = Number.isFinite(abs) ? abs : currentSimulationAbs;
+    const total = skillShards + researchShards;
+    const last = shardTimeline[shardTimeline.length - 1];
+    if (last && last.abs === at && last.total === total) return;
+    shardTimeline.push({
+      label,
+      total,
+      abs: at,
+      dayOffset: Math.floor(at / 1440),
+      day: dayNames[weekdayFromAbs(at)]
+    });
+  }
   // 区間の長さ（分）に対して、そのポケモンを入れる価値を試算する
   function segmentScore(item, minutes, virtual) {
     const ev = item.evaluation;
@@ -9231,7 +10159,10 @@ function simulateRotation(candidateIndices, options = {}) {
       // ゆめのかけらボーナス（就寝前編成のみ効く）を直接加える。
       // エナジーは残りの夜数分だけ累計としてリサーチに効くため、
       // 週の前半ほどエナジーの価値が高い
-      const nightsLeft = Math.max(1, 7 - currentDayIndex);
+      const nightsLeft = Math.max(
+        1,
+        totalResearchNights - researchByDay.length
+      );
       // ランク上限到達時はリサーチEXP分もかけらになるため、
       // エナジーのリサーチ経由価値は (3.4+1.8)/3.4 倍になる
       let shardScore =
@@ -9246,7 +10177,7 @@ function simulateRotation(candidateIndices, options = {}) {
       if (currentBeforeSleep && ev.dreamShardBonusCount) {
         // その夜のリサーチかけら期待値の6%分
         const cumulative =
-          berryEnergy + skillEnergy + cookingEnergy;
+          cumulativeEnergy();
         const tonightResearch =
           (cumulative * sleepScoreForResearch() * 3.4) /
           38000 *
@@ -9271,7 +10202,7 @@ function simulateRotation(candidateIndices, options = {}) {
       ) {
         // 上限到達時はリサーチEXPボーナス分もかけらになる
         const cumulative =
-          berryEnergy + skillEnergy + cookingEnergy;
+          cumulativeEnergy();
         const tonightExp =
           (cumulative * sleepScoreForResearch() * 1.8) /
           38000 *
@@ -9290,9 +10221,13 @@ function simulateRotation(candidateIndices, options = {}) {
     return score;
   }
 
-  // 睡眠スコア（計測時間ベース。GO Plus+時は計測開始〜終了）
-  function sleepScoreForResearch() {
-    return Math.min(100, (getMeasurementMinutes() / 510) * 100);
+  // 睡眠スコア（計測時間ベース。GO Plus+時は曜日別の
+  // 計測開始〜終了。分割睡眠の2回目は前夜の残り点数が上限）
+  function sleepScoreForResearch(dayIndex, session) {
+    return getSleepScoreForSession(
+      dayIndex === undefined ? currentDayIndex : dayIndex,
+      session || "main"
+    );
   }
 
   // 睡眠リサーチの期待値モデル
@@ -9307,13 +10242,37 @@ function simulateRotation(candidateIndices, options = {}) {
   // 構成差として現れるため、フィールドは換算に含めない。
   // EXモードは寝顔ごとの獲得量が増えるが倍率が未確定のため
   // 含めず、EXでは過小評価になる。いいキャンプチケットの
-  // 出現+1匹分も抽選方式が未解明のため含めない。
-  function applySleepResearch(dayIndex, overnightTeam) {
-    const energyAtMeasureStart =
-      measureStartEnergy !== null
+  // 出現+1匹分の報酬も抽選方式が未解明のため含めないが、
+  // 出現数としては11匹目以降半減の判定に数える。
+  // session: "main"=1回目（その曜日の夜）／
+  // "split"=分割睡眠2回目（その曜日の昼間）。2回目は
+  // 計測開始時点の累計エナジーと残り睡眠スコアで別々に
+  // 計算し、おこうも2回目用の選択を使う。
+  // 特別ピックアップ（ミュウ／ダークライ）は1日1回目の
+  // リサーチだけに確率で最大1匹、通常枠とは別に出現する
+  // （公式告知「グッドスリープデー#42」「第20回
+  // ニュームーンデー」2026-12-20確認）。出現率は公式
+  // 未公開のため、ユーザーが出現を指定した回だけ+1匹と
+  // その寝顔報酬平均を加算する。出現した日は分割睡眠の
+  // 報酬半減開始が11匹目ではなく12匹目以降になる。
+  // 2回目への指定は実仕様外だが、ユーザーの希望で
+  // 2回目にも置けるようにし、同じ扱いで反映する
+  function applySleepResearch(
+    dayIndex,
+    overnightTeam,
+    dayOffset,
+    session
+  ) {
+    const isSplit = session === "split";
+    const energyAtMeasureStart = isSplit
+      ? cumulativeEnergy()
+      : measureStartEnergy !== null
         ? measureStartEnergy
-        : berryEnergy + skillEnergy + cookingEnergy;
-    const score = sleepScoreForResearch();
+        : cumulativeEnergy();
+    const score = sleepScoreForResearch(
+      dayIndex,
+      isSplit ? "split" : "main"
+    );
     const baseSpo = (energyAtMeasureStart * score) / 38000;
     // グッドスリープデーはねむけパワー倍率としてSPOに掛かる
     const gsdKind = goodSleepDayByDay[dayIndex] || "";
@@ -9322,6 +10281,14 @@ function simulateRotation(candidateIndices, options = {}) {
       gsdKind
     );
     const spo = baseSpo * gsdMultiplier;
+    // 出現数（通常枠3〜8匹）。ねむけパワーは
+    // 計測開始時エナジー×睡眠スコア×グッドスリープデー倍率
+    const drowsyPower =
+      energyAtMeasureStart * score * gsdMultiplier;
+    const normalSpawnCount = researchSpawnCount(
+      fieldId,
+      drowsyPower
+    );
     // ポケモンのおこう：対象が追加枠として確定出現する。
     // 種族ごとの寝顔報酬平均（POKEMON_INCENSE_REWARDS）を
     // 使う。データが無い種族は出現1匹分の平均SPO
@@ -9329,7 +10296,9 @@ function simulateRotation(candidateIndices, options = {}) {
     // グッドスリープデーの倍率はねむけパワー側の効果のため
     // 追加出現分には掛けない（近似）
     const pokemonIncense =
-      pokemonIncenseByDay[dayIndex] || "";
+      (isSplit
+        ? splitPokemonIncenseByDay
+        : pokemonIncenseByDay)[dayIndex] || "";
     const incenseReward = pokemonIncense
       ? POKEMON_INCENSE_REWARDS[pokemonIncense]
       : null;
@@ -9346,7 +10315,123 @@ function simulateRotation(candidateIndices, options = {}) {
       : incenseReward
         ? incenseReward[0]
         : (baseSpo / 8) * 1.8;
-    const incense = incenseByDay[dayIndex] || [];
+    // 特別ピックアップ：指定された回のリサーチだけ+1匹
+    // （1回目はその夜、2回目は分割睡眠の昼間）。
+    // 寝顔報酬は種族ごとの寝顔報酬平均
+    // （POKEMON_INCENSE_REWARDS。ミュウ・ダークライとも
+    // データあり）を使う平均値の近似で、グッドスリープ
+    // デーの倍率はおこう分と同じく掛けない
+    const specialPickup = isSplit
+      ? splitSpecialPickupByDay[dayIndex] || ""
+      : specialPickupByDay[dayIndex] || "";
+    const specialPickupReward = specialPickup
+      ? POKEMON_INCENSE_REWARDS[specialPickup]
+      : null;
+    const specialPickupShardsBase = specialPickupReward
+      ? specialPickupReward[1]
+      : 0;
+    const specialPickupExpBase = specialPickupReward
+      ? specialPickupReward[0]
+      : 0;
+    // 追加出現枠：特別ピックアップ+1匹、ポケモンの
+    // おこう+1匹、いいキャンプチケット+1匹（チケット分の
+    // 報酬自体は従来通り未反映だが、出現数としては数える）。
+    // 順序は通常枠→特別ピックアップ→ポケモンのおこう→
+    // キャンプチケットと仮定する（近似。順序を明記した
+    // 情報源は未確認）
+    const specialPickupCount = specialPickup ? 1 : 0;
+    const pokemonIncenseCount = pokemonIncense ? 1 : 0;
+    const campTicketCount = goodCampTicket ? 1 : 0;
+    const spawnCount =
+      normalSpawnCount +
+      specialPickupCount +
+      pokemonIncenseCount +
+      campTicketCount;
+    // 分割睡眠で1日2回リサーチし合計11匹以上の場合、
+    // 11匹目以降のかけら・リサーチEXPは2分の1
+    // （Ver.2.6.0、公式・検証Wikiで確認）。前夜1回目に
+    // 特別ピックアップが出現した日は12匹目以降から減る
+    // （公式告知で確認）。2回目はその曜日の昼間で、
+    // 前夜1回目と組になる。
+    // SPOの各寝顔への配分は抽選依存で確定できないため、
+    // 通常枠分は出現数で均等配分した近似で半減を掛ける
+    // （最後の1匹が残りSPOの大半を持つ場合は実際より
+    // 半減幅が小さい側の近似になる）
+    const thisDayOffset =
+      dayOffset === undefined ? dayIndex : dayOffset;
+    // 半減せずに済む匹数（通常10匹、特別ピックアップ
+    // 出現日は11匹）。2回目側は前夜1回目の指定と、
+    // 2回目自体への指定の両方で決まる（両方指定した
+    // 場合は12匹。実仕様では1日1回までだが、指定を
+    // そのまま反映する）
+    let halvingFreeCount = specialPickup ? 11 : 10;
+    let priorSpawnCount = null;
+    let priorSpecialPickup = "";
+    let halvedNormalCount = 0;
+    let pokemonIncenseHalved = false;
+    if (isSplit) {
+      if (
+        previousMainResearch &&
+        previousMainResearch.dayOffset === thisDayOffset - 1
+      ) {
+        priorSpawnCount = previousMainResearch.spawnCount;
+        priorSpecialPickup =
+          previousMainResearch.specialPickup || "";
+        halvingFreeCount =
+          10 +
+          (priorSpecialPickup ? 1 : 0) +
+          specialPickupCount;
+        halvedNormalCount = Math.min(
+          normalSpawnCount,
+          Math.max(
+            0,
+            priorSpawnCount +
+              normalSpawnCount -
+              halvingFreeCount
+          )
+        );
+        // 順序は通常枠→特別ピックアップ→ポケモンの
+        // おこう→キャンチケのため、おこう分の位置は
+        // 特別ピックアップ分も数えて判定する
+        pokemonIncenseHalved = Boolean(
+          pokemonIncenseCount &&
+            priorSpawnCount +
+              normalSpawnCount +
+              specialPickupCount >=
+              halvingFreeCount
+        );
+      }
+    }
+    const normalRewardFactor =
+      normalSpawnCount > 0
+        ? 1 - (0.5 * halvedNormalCount) / normalSpawnCount
+        : 1;
+    const pokemonIncenseFactor = pokemonIncenseHalved
+      ? 0.5
+      : 1;
+    // 特別ピックアップ分も、順序の仮定（通常枠の直後）で
+    // 半減開始位置に当たる場合は半減する。1回目の出現は
+    // 最大でも通常8匹の次＝9匹目で、半減開始12匹目より
+    // 前のため、現行の出現数上限では実際には半減しない。
+    // 2回目の出現は前夜分と合わせた位置で判定し、
+    // 半減開始位置に当たれば半減する
+    const specialPickupHalved = Boolean(
+      specialPickupCount &&
+        (isSplit
+          ? priorSpawnCount !== null &&
+            priorSpawnCount +
+              normalSpawnCount +
+              specialPickupCount >
+              halvingFreeCount
+          : normalSpawnCount + specialPickupCount >
+            halvingFreeCount)
+    );
+    const specialPickupFactor = specialPickupHalved
+      ? 0.5
+      : 1;
+    const incense =
+      (isSplit ? splitIncenseByDay : incenseByDay)[dayIndex] ||
+      [];
     const dreamBonusCount = (overnightTeam || []).reduce(
       (sum, item) =>
         sum + (item.evaluation.dreamShardBonusCount || 0),
@@ -9364,11 +10449,22 @@ function simulateRotation(candidateIndices, options = {}) {
       (incense.includes("luck") ? 2 : 1) *
       (1 + 0.06 * dreamBonusCount);
     const shards =
-      (spo * 3.4 + pokemonShardsBase) * shardMultiplier;
+      (spo * 3.4 * normalRewardFactor +
+        pokemonShardsBase * pokemonIncenseFactor +
+        specialPickupShardsBase * specialPickupFactor) *
+      shardMultiplier;
     const pokemonIncenseShards =
-      pokemonShardsBase * shardMultiplier;
+      pokemonShardsBase *
+      pokemonIncenseFactor *
+      shardMultiplier;
+    const specialPickupShards =
+      specialPickupShardsBase *
+      specialPickupFactor *
+      shardMultiplier;
     const exp =
-      (spo * 1.8 + pokemonExpBase) *
+      (spo * 1.8 * normalRewardFactor +
+        pokemonExpBase * pokemonIncenseFactor +
+        specialPickupExpBase * specialPickupFactor) *
       (incense.includes("focus") ? 2 : 1) *
       (1 + 0.09 * expBonusCount);
     // リサーチランク上限到達時: リサーチEXPは1EXP＝かけら1個に
@@ -9385,6 +10481,23 @@ function simulateRotation(candidateIndices, options = {}) {
     researchExp += exp;
     researchByDay.push({
       day: ["月", "火", "水", "木", "金", "土", "日"][dayIndex],
+      dayOffset:
+        dayOffset === undefined ? dayIndex : dayOffset,
+      abs: currentSimulationAbs,
+      session: isSplit ? "split" : "main",
+      measureStartTime: isSplit
+        ? getSplitSleepBedtime(dayIndex)
+        : sleepSettings.goPlusEnabled
+          ? getGoPlusMeasureStartTime(dayIndex)
+          : null,
+      measureEndTime: isSplit
+        ? getSplitSleepWakeTime(dayIndex)
+        : sleepSettings.goPlusEnabled
+          ? getGoPlusMeasureEndTime(dayIndex)
+          : null,
+      sleepMinutes: isSplit
+        ? getSplitSleepMinutes(dayIndex)
+        : getMainSleepMinutes(dayIndex),
       energyAtMeasureStart: Math.round(energyAtMeasureStart),
       sleepScore: Math.round(score),
       shards: Math.round(shards + expConvertedShards),
@@ -9398,9 +10511,37 @@ function simulateRotation(candidateIndices, options = {}) {
       pokemonIncenseShards: Math.round(
         pokemonIncenseShards
       ),
-      pokemonIncenseApprox
+      pokemonIncenseApprox,
+      drowsyPower: Math.round(drowsyPower),
+      spawnCount,
+      normalSpawnCount,
+      specialPickup,
+      specialPickupCount,
+      specialPickupShards: Math.round(specialPickupShards),
+      specialPickupHalved,
+      pokemonIncenseCount,
+      campTicketCount,
+      spawnThresholdsApprox:
+        RESEARCH_SPAWN_THRESHOLDS_APPROX_FIELDS.includes(
+          fieldId
+        ),
+      priorSpawnCount,
+      priorSpecialPickup,
+      halvingStartCount: halvingFreeCount + 1,
+      halvedNormalCount,
+      pokemonIncenseHalved,
+      halvingUnknown: Boolean(
+        isSplit && priorSpawnCount === null
+      )
     });
-    measureStartEnergy = null;
+    if (!isSplit) {
+      measureStartEnergy = null;
+      previousMainResearch = {
+        dayOffset: thisDayOffset,
+        spawnCount,
+        specialPickup
+      };
+    }
   }
 
 function chooseTeam(minutes, beforeSleep = false, context = {}) {
@@ -10310,6 +11451,14 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
                 )
               : 0;
         }
+        if (recover > 0) {
+          recordSkillActivation(
+            member.item,
+            ev,
+            recover,
+            segmentAbsStart(segCtx) + elapsed
+          );
+        }
         for (let i = 0; i < recover; i++) {
           mcStats.skillActivations += 1;
           applySkill(member);
@@ -10796,7 +11945,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     }
   }
 
-  function cookMeal(dayIndex) {
+  function cookMeal(dayIndex, step = {}) {
     updateTargetRecipe();
     // 日曜朝の大成功100%（素10%＋日曜20%＋蓄積70%）は
     // 土曜夕食後からの料理チャンス維持で実際に近づける。
@@ -10886,6 +12035,17 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       }
       meals.push({
         day: dayNames[dayIndex],
+        dayOffset:
+          step.dayOffset === undefined ? dayIndex : step.dayOffset,
+        mealIndex:
+          step.mealIndex === undefined
+            ? mealsTodayCount
+            : step.mealIndex,
+        time:
+          step.point === undefined
+            ? null
+            : minutesToClock(step.point),
+        abs: step.abs,
         name: cooked.name,
         energy: cooked.energy,
         // 大成功フラグ：確率試行では実際の抽選結果、
@@ -10914,6 +12074,17 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       }
       meals.push({
         day: dayNames[dayIndex],
+        dayOffset:
+          step.dayOffset === undefined ? dayIndex : step.dayOffset,
+        mealIndex:
+          step.mealIndex === undefined
+            ? mealsTodayCount
+            : step.mealIndex,
+        time:
+          step.point === undefined
+            ? null
+            : minutesToClock(step.point),
+        abs: step.abs,
         name: "料理なし（食材温存）",
         energy: 0,
         tastySuccess: false,
@@ -10936,78 +12107,405 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     mealsTodayCount += 1;
     energyTimeline.push({
       label: `${dayNames[dayIndex]} 食事${meals.length}`,
-      total: berryEnergy + skillEnergy + cookingEnergy
+      total: cumulativeEnergy(),
+      abs: step.abs,
+      dayOffset:
+        step.dayOffset === undefined ? dayIndex : step.dayOffset,
+      day: dayNames[dayIndex]
     });
   }
 
   // =========================================
-  // 週間実行をステップ列に分解する。
+  // 実行をステップ列に分解する。
   // 通常実行（貪欲法・確率試行）はステップを順に実行し、
   // 先読み（ビームサーチ）では編成決定ステップごとに
   // 状態を分岐させて数区間先まで進めてから枝刈りする。
-  // ステップの意味と順序は従来のメインループと同一
+  // ステップは計算期間 [periodStartAbs, periodEndAbs) で
+  // 切り取る。食事・編成決定・睡眠リサーチはその時刻が
+  // 期間内のものだけを含み、生産区間は期間と重なる分だけ
+  // 進める。曜日依存ルールは実際の曜日で判定する
   // =========================================
   const steps = [];
-  for (let day = 0; day < 7; day++) {
-    const swaps = getSwapSchedule(day);
+  const daySchedules = new Map();
+  function scheduleForOffset(dayOffset) {
+    if (daySchedules.has(dayOffset)) {
+      return daySchedules.get(dayOffset);
+    }
+    const weekday = ((dayOffset % 7) + 7) % 7;
+    const swaps = getSwapSchedule(weekday);
     const wake = swaps[0].minutes;
     const bedtime = swaps[swaps.length - 1].minutes;
-    const mealPoints = [
-      mealTimes.breakfast,
-      mealTimes.lunch,
-      mealTimes.dinner
+    const dayMealTimes = getMealTimesForDay(weekday);
+    const mealEntries = [
+      dayMealTimes.breakfast,
+      dayMealTimes.lunch,
+      dayMealTimes.dinner
     ]
-      .map(value => clockToMinutes(value))
-      .filter(value => value !== null)
-      .map(value => (value < wake ? value + 1440 : value))
-      .filter(value => value > wake && value < bedtime)
-      .sort((a, b) => a - b);
+      .map((value, mealIndex) => ({
+        point: clockToMinutes(value),
+        mealIndex
+      }))
+      .filter(entry => entry.point !== null)
+      .map(entry => ({
+        mealIndex: entry.mealIndex,
+        // 起床より前の朝食・就寝より後の夕食でも食事が
+        // 消えないよう、起きている時間帯の端に寄せる
+        point: normalizeMealPoint(entry.point, wake, bedtime)
+      }))
+      .sort(
+        (a, b) =>
+          a.point - b.point || a.mealIndex - b.mealIndex
+      );
+    // 分割睡眠2回目の開始時刻。起きている間の区間境界として
+    // 入れ、その時点の累計エナジーで2回目リサーチを計算する。
+    // 起床〜就寝の外にある設定では2回目リサーチを入れない
+    // （昼間のげんき回復イベント・操作不可時間は未モデル化）
+    let splitPoint = null;
+    if (sleepSettings.splitSleepEnabled) {
+      const splitMinute = clockToMinutes(
+        getSplitSleepBedtime(weekday)
+      );
+      if (splitMinute !== null) {
+        const normalized =
+          splitMinute < wake ? splitMinute + 1440 : splitMinute;
+        if (normalized > wake && normalized < bedtime) {
+          splitPoint = normalized;
+        }
+      }
+    }
+    const schedule = {
+      weekday, swaps, wake, bedtime, mealEntries, splitPoint
+    };
+    daySchedules.set(dayOffset, schedule);
+    return schedule;
+  }
+  for (let dayOffset = -1; dayOffset <= 14; dayOffset++) {
+    const {
+      weekday, swaps, wake, bedtime, mealEntries, splitPoint
+    } = scheduleForOffset(dayOffset);
+    const dayBase = dayOffset * 1440;
+    const wakeAbs = dayBase + wake;
+    const bedtimeAbs = dayBase + bedtime;
+    if (bedtimeAbs <= periodStartAbs && dayOffset < 0) {
+      // 開始前日の睡眠区間だけが開始時刻に重なり得るため、
+      // それ以外は生成しない（下の重なり判定でも除外される）
+    }
     const points = [
       ...new Set([
         ...swaps.map(item => item.minutes),
-        ...mealPoints
+        ...mealEntries.map(entry => entry.point),
+        ...(splitPoint === null ? [] : [splitPoint])
       ])
     ].sort((a, b) => a - b);
     const swapSet = new Set(swaps.map(item => item.minutes));
-    const mealSet = new Set(mealPoints);
-    steps.push({ type: "dayStart", day });
-    points.forEach((point, i) => {
-      if (mealSet.has(point)) {
-        steps.push({ type: "meal", day });
+    // 同じ時刻に寄せられた食事が複数あっても落とさない
+    const mealByPoint = new Map();
+    mealEntries.forEach(entry => {
+      if (!mealByPoint.has(entry.point)) {
+        mealByPoint.set(entry.point, []);
       }
+      mealByPoint.get(entry.point).push(entry.mealIndex);
+    });
+    const dinnerEntry = mealEntries.find(
+      entry => entry.mealIndex === 2
+    );
+    if (wakeAbs > periodStartAbs && wakeAbs < periodEndAbs) {
+      steps.push({
+        type: "dayStart",
+        day: weekday,
+        dayOffset,
+        abs: wakeAbs,
+        endAbs: wakeAbs
+      });
+    }
+    points.forEach((point, pointIndex) => {
+      const pointAbs = dayBase + point;
       const next =
-        i + 1 < points.length ? points[i + 1] : bedtime;
-      const minutes = Math.max(0, next - point);
-      if (swapSet.has(point)) {
+        pointIndex + 1 < points.length
+          ? points[pointIndex + 1]
+          : bedtime;
+      const nextAbs = dayBase + next;
+      const overlapStart = Math.max(pointAbs, periodStartAbs);
+      const overlapEnd = Math.min(nextAbs, periodEndAbs);
+      const overlapMinutes = Math.max(0, overlapEnd - overlapStart);
+      if (
+        mealByPoint.has(point) &&
+        pointAbs >= periodStartAbs &&
+        pointAbs < periodEndAbs
+      ) {
+        mealByPoint.get(point).forEach(mealIndex => {
+          steps.push({
+            type: "meal",
+            day: weekday,
+            dayOffset,
+            point,
+            mealIndex,
+            abs: pointAbs,
+            endAbs: pointAbs
+          });
+        });
+      }
+      if (
+        swapSet.has(point) &&
+        pointAbs >= periodStartAbs &&
+        pointAbs < periodEndAbs
+      ) {
         steps.push({
           type: "decision",
-          day,
+          day: weekday,
+          dayOffset,
           point,
-          minutes,
+          minutes: overlapMinutes,
           beforeSleep: point === bedtime,
           afterDinner:
-            mealPoints.length >= 3 && point >= mealPoints[2]
+            Boolean(dinnerEntry) &&
+            point >= dinnerEntry.point,
+          abs: pointAbs,
+          endAbs: pointAbs + overlapMinutes
         });
       }
-      if (minutes > 0) {
+      if (
+        splitPoint !== null &&
+        point === splitPoint &&
+        pointAbs >= periodStartAbs &&
+        pointAbs < periodEndAbs
+      ) {
+        steps.push({
+          type: "research",
+          session: "split",
+          day: weekday,
+          dayOffset,
+          point,
+          abs: pointAbs,
+          endAbs: pointAbs
+        });
+      }
+      if (overlapMinutes > 0) {
         steps.push({
           type: "segment",
-          day,
-          point,
-          minutes,
+          day: weekday,
+          dayOffset,
+          point: point + (overlapStart - pointAbs),
+          minutes: overlapMinutes,
           wake,
-          bedtime
+          bedtime,
+          abs: overlapStart,
+          endAbs: overlapEnd
         });
       }
     });
-    steps.push({ type: "research", day });
-    steps.push({
-      type: "sleepSegment",
-      day,
-      wake,
-      bedtime,
-      sleepMinutes: 1440 - (bedtime - wake)
-    });
+    if (
+      bedtimeAbs >= periodStartAbs &&
+      bedtimeAbs < periodEndAbs
+    ) {
+      steps.push({
+        type: "research",
+        session: "main",
+        day: weekday,
+        dayOffset,
+        abs: bedtimeAbs,
+        endAbs: bedtimeAbs
+      });
+    }
+    // 睡眠中（就寝前編成のまま起床まで）。編成決定・タップ回収・
+    // 料理は起きている間だけに置き、睡眠中は生産のみ進める。
+    // 期間の終わりで切り取るため、翌週月曜4:00の週境界も
+    // 従来条件ではそのまま効く。期間が週境界を跨ぐ場合は
+    // 睡眠生産も跨いで数える
+    const sleepMinutes = 1440 - (bedtime - wake);
+    const sleepStart = Math.max(bedtimeAbs, periodStartAbs);
+    const sleepEnd = Math.min(
+      bedtimeAbs + sleepMinutes,
+      periodEndAbs
+    );
+    if (
+      !isLegacyFullWeek &&
+      sleepEnd > sleepStart &&
+      bedtimeAbs < periodEndAbs
+    ) {
+      steps.push({
+        type: "sleepSegment",
+        day: weekday,
+        dayOffset,
+        point: bedtime + (sleepStart - bedtimeAbs),
+        minutes: sleepEnd - sleepStart,
+        wake,
+        bedtime,
+        sleepMinutes: sleepEnd - sleepStart,
+        abs: sleepStart,
+        endAbs: sleepEnd
+      });
+    } else if (
+      isLegacyFullWeek &&
+      weekday === 6 &&
+      dayOffset === 6
+    ) {
+      // 従来条件（月曜4:00〜翌週月曜3:00）の睡眠区間は
+      // 従来通り各夜分を生成し、日曜夜は週境界で切り取る
+      steps.push({
+        type: "sleepSegment",
+        day: weekday,
+        dayOffset,
+        point: bedtime,
+        minutes: Math.min(
+          sleepMinutes,
+          Math.max(0, 1440 + 240 - bedtime)
+        ),
+        wake,
+        bedtime,
+        sleepMinutes: Math.min(
+          sleepMinutes,
+          Math.max(0, 1440 + 240 - bedtime)
+        ),
+        abs: bedtimeAbs,
+        endAbs:
+          bedtimeAbs +
+          Math.min(
+            sleepMinutes,
+            Math.max(0, 1440 + 240 - bedtime)
+          )
+      });
+    } else if (
+      isLegacyFullWeek &&
+      dayOffset >= 0 &&
+      dayOffset < 6
+    ) {
+      steps.push({
+        type: "sleepSegment",
+        day: weekday,
+        dayOffset,
+        point: bedtime,
+        minutes: sleepMinutes,
+        wake,
+        bedtime,
+        sleepMinutes,
+        abs: bedtimeAbs,
+        endAbs: bedtimeAbs + sleepMinutes
+      });
+    }
+  }
+  // 期間内の食事スロット数と睡眠リサーチ回数
+  const totalMealSlots = steps.filter(
+    step => step.type === "meal"
+  ).length;
+  const researchWeekdays = steps
+    .filter(step => step.type === "research")
+    .map(step => ({
+      day: step.day,
+      session: step.session || "main"
+    }));
+  const totalResearchNights = researchWeekdays.length;
+  period.mealSlots = totalMealSlots;
+  period.researchNights = totalResearchNights;
+
+  // 途中開始時の初期状態を整える。
+  // - その日の食事回数は開始時刻より前の食事分を数える
+  //   （月曜朝食の判定や夕食後の判定を実際の曜日に合わせる）
+  // - 計測開始時刻を過ぎてから開始した夜は、開始時エナジーを
+  //   計測開始時点の近似として使う
+  // - 開始時刻ちょうどに編成決定が無い場合は、開始時点の
+  //   編成決定を1回入れる。睡眠中の開始では、就寝前に設定
+  //   済みの編成として扱い、睡眠中の操作にはしない
+  if (!isLegacyFullWeek) {
+    const startDayOffset = Math.floor(periodStartAbs / 1440);
+    let awakeOffset = null;
+    let sleepOffset = null;
+    for (
+      let offset = startDayOffset - 1;
+      offset <= startDayOffset;
+      offset++
+    ) {
+      const schedule = scheduleForOffset(offset);
+      const wakeAbs = offset * 1440 + schedule.wake;
+      const bedtimeAbs = offset * 1440 + schedule.bedtime;
+      if (
+        periodStartAbs >= wakeAbs &&
+        periodStartAbs < bedtimeAbs
+      ) {
+        awakeOffset = offset;
+      }
+      const sleepEndAbs =
+        bedtimeAbs + (1440 - (schedule.bedtime - schedule.wake));
+      if (
+        periodStartAbs >= bedtimeAbs &&
+        periodStartAbs < sleepEndAbs
+      ) {
+        sleepOffset = offset;
+      }
+    }
+    const contextOffset =
+      awakeOffset !== null ? awakeOffset : sleepOffset;
+    if (contextOffset !== null) {
+      const contextSchedule = scheduleForOffset(contextOffset);
+      mealsTodayCount = contextSchedule.mealEntries.filter(
+        entry =>
+          contextOffset * 1440 + entry.point < periodStartAbs
+      ).length;
+      if (awakeOffset !== null) {
+        const measureMinute = sleepSettings.goPlusEnabled
+          ? clockToMinutes(
+              getGoPlusMeasureStartTime(
+                contextSchedule.weekday
+              )
+            )
+          : null;
+        const measurePoint =
+          measureMinute === null
+            ? contextSchedule.bedtime
+            : measureMinute < contextSchedule.wake
+              ? measureMinute + 1440
+              : measureMinute;
+        const measureAbs =
+          contextOffset * 1440 + measurePoint;
+        const bedtimeAbs =
+          contextOffset * 1440 + contextSchedule.bedtime;
+        if (
+          measureAbs < periodStartAbs &&
+          periodStartAbs < bedtimeAbs &&
+          bedtimeAbs < periodEndAbs
+        ) {
+          measureStartEnergy = initialEnergy;
+        }
+      }
+      const hasDecisionAtStart = steps.some(
+        step =>
+          step.type === "decision" && step.abs === periodStartAbs
+      );
+      if (!hasDecisionAtStart && periodStartAbs < periodEndAbs) {
+        const nextAbs = steps
+          .map(step => step.abs)
+          .filter(abs => abs > periodStartAbs)
+          .sort((a, b) => a - b)[0];
+        const decisionMinutes = Math.max(
+          0,
+          Math.min(
+            nextAbs === undefined ? periodEndAbs : nextAbs,
+            periodEndAbs
+          ) - periodStartAbs
+        );
+        const initialDecision = {
+          type: "decision",
+          day: contextSchedule.weekday,
+          dayOffset: contextOffset,
+          point: periodStartAbs - contextOffset * 1440,
+          minutes: decisionMinutes,
+          beforeSleep: awakeOffset === null,
+          afterDinner: mealsTodayCount >= 3,
+          abs: periodStartAbs,
+          endAbs: periodStartAbs + decisionMinutes,
+          initialTeam: awakeOffset === null
+        };
+        let insertIndex = steps.findIndex(
+          step =>
+            step.abs > periodStartAbs ||
+            (step.abs === periodStartAbs &&
+              step.type !== "meal" &&
+              step.type !== "dayStart")
+        );
+        if (insertIndex < 0) insertIndex = steps.length;
+        steps.splice(insertIndex, 0, initialDecision);
+      }
+    }
   }
 
   let team = null;
@@ -11022,9 +12520,12 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
   function runDayStart(day) {
     mealsTodayCount = 0;
     genki = 100;
-    if (monteCarlo && day > 0) {
-      // 起床：睡眠スコア分のげんき回復と回収
-      const sleepScore =
+    if (monteCarlo) {
+      // 起床：睡眠スコア分のげんき回復と回収。
+      // 分割睡眠の2回目分は昼間の回復イベントを入れず、
+      // 翌朝の回復にまとめる近似（かいふくのおこうは
+      // 1回目分・2回目分それぞれに掛ける）
+      const manualScore =
         basicSettings.genkiSleepScore !== "" &&
         basicSettings.genkiSleepScore !== undefined &&
         basicSettings.genkiSleepScore !== null
@@ -11035,7 +12536,28 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
                 Number(basicSettings.genkiSleepScore) || 0
               )
             )
-          : Math.min(getMeasurementMinutes() / 510 * 100, 100);
+          : null;
+      const previousDay = (day + 6) % 7;
+      const recoveryScore =
+        manualScore !== null
+          ? Math.round(manualScore) *
+            (incenseByDay[previousDay].includes("recovery")
+              ? 2
+              : 1)
+          : Math.round(
+              getSleepScoreForSession(previousDay, "main")
+            ) *
+              (incenseByDay[previousDay].includes("recovery")
+                ? 2
+                : 1) +
+            Math.round(
+              getSleepScoreForSession(previousDay, "split")
+            ) *
+              (splitIncenseByDay[previousDay].includes(
+                "recovery"
+              )
+                ? 2
+                : 1);
       const overnightTeam = new Set(
         (team || []).map(item => item.index)
       );
@@ -11046,15 +12568,10 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
             : 100;
         // ボックスのポケモンは睡眠スコアの5%分だけ回復する
         const recovery =
-          Math.round(sleepScore) *
+          recoveryScore *
           (overnightTeam.has(index) ? 1 : 0.05) *
           (state.evaluation
             ? state.evaluation.energyRecoveryFactor
-            : 1) *
-          // かいふくのおこう：前夜のリサーチでげんき回復×2
-          (incenseByDay[day - 1] &&
-          incenseByDay[day - 1].includes("recovery")
-            ? 2
             : 1);
         state.genki = Math.min(wakeMax, state.genki + recovery);
         state.carry = 0;
@@ -11121,6 +12638,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
           chanceActivationsSinceMeal += recover;
         }
         if (recover > 0) {
+          recordSkillActivation(item, ev, recover);
           mcStats.skillActivations += recover;
           state.stockReady -= recover;
         }
@@ -11198,6 +12716,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
                 state.stockReady * (ev.skillSubValue || 0)
             );
           }
+          recordSkillActivation(item, ev, state.stockReady);
           mcStats.skillActivations += state.stockReady;
         } else if (ev.skillKind === "chance") {
           const room = Math.max(0, 70 - tastyChance);
@@ -11213,6 +12732,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
             tastyChance + recover * ev.skillValuePerActivation
           );
           chanceActivationsSinceMeal += recover;
+          recordSkillActivation(item, ev, recover);
           mcStats.skillActivations += recover;
         }
         if (
@@ -11301,7 +12821,15 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     team = newTeam;
     schedule.push({
       day: dayNames[step.day],
+      dayOffset:
+        step.dayOffset === undefined ? step.day : step.dayOffset,
       time: minutesToClock(step.point),
+      abs: step.abs,
+      // 睡眠中の開始では就寝前に設定済みの編成として扱う
+      // （睡眠中の操作ではない）
+      note: step.initialTeam
+        ? "開始時点の編成（就寝前に設定済み想定）"
+        : undefined,
       members: team.map(
         item => item.pokemon.nickname || item.pokemon.name
       )
@@ -11315,7 +12843,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     // 就寝時刻）の累計エナジーを、その夜のリサーチ用に記録する。
     // 区間の途中で計測開始を跨ぐ場合は生産を時間按分して近似する
     const measureStartMinute = sleepSettings.goPlusEnabled
-      ? clockToMinutes(sleepSettings.goPlusMeasureStartTime)
+      ? clockToMinutes(getGoPlusMeasureStartTime(step.day))
       : null;
     const measurePoint =
       measureStartMinute === null
@@ -11323,24 +12851,30 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
         : measureStartMinute < step.wake
           ? measureStartMinute + 1440
           : measureStartMinute;
+    const measureAbs =
+      (step.dayOffset === undefined ? step.day : step.dayOffset) *
+        1440 +
+      measurePoint;
     const energyBeforeSegment =
-      berryEnergy + skillEnergy + cookingEnergy;
+      cumulativeEnergy();
     applySegment(team, step.minutes, {
       day: step.day,
+      dayOffset: step.dayOffset,
       start: step.point,
+      absStart: step.abs,
       wake: step.wake,
       awake: true
     });
     if (
       measureStartEnergy === null &&
-      measurePoint >= step.point &&
-      measurePoint < step.point + step.minutes
+      measureAbs >= step.abs &&
+      measureAbs < step.abs + step.minutes
     ) {
       const energyAfterSegment =
-        berryEnergy + skillEnergy + cookingEnergy;
+        cumulativeEnergy();
       const fraction =
         step.minutes > 0
-          ? (measurePoint - step.point) / step.minutes
+          ? (measureAbs - step.abs) / step.minutes
           : 0;
       measureStartEnergy =
         energyBeforeSegment +
@@ -11350,13 +12884,16 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
 
   function runStep(step) {
     if (step.day !== undefined) currentDayIndex = step.day;
+    if (Number.isFinite(step.abs)) {
+      currentSimulationAbs = step.abs;
+    }
     if (step.type === "dayStart") {
       runDayStart(step.day);
     } else if (step.type === "meal") {
       // 温存状態→料理作成→スキル確認。確認が終わるまで
       // 編成変更はできない（chooseTeam / runDecision で固定）
       recoverPreservedBeforeMeal();
-      cookMeal(step.day);
+      cookMeal(step.day, step);
       confirmPreservedAfterMeal();
     } else if (step.type === "decision") {
       // 確率試行：先読みで決めた戦略パラメータ計画があれば
@@ -11399,27 +12936,46 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     } else if (step.type === "research") {
       // その夜の睡眠リサーチ（計測開始時点のエナジーで判定）。
       // 睡眠中の生産は翌日以降のエナジーに含まれる
-      applySleepResearch(step.day, team);
+      applySleepResearch(
+        step.day,
+        team,
+        step.dayOffset,
+        step.session || "main"
+      );
     } else if (step.type === "sleepSegment") {
-      // 睡眠中（就寝前編成のまま朝まで）。ただし日曜夜は
-      // 翌週月曜4:00が週の境界で、それ以降の生産は翌週の
-      // カビゴン分になるため、今週分には含めない
-      // （料理の夜枠が翌4:00までであることと対応）
-      let sleepMinutes = step.sleepMinutes;
-      if (step.day === 6) {
-        sleepMinutes = Math.min(
-          sleepMinutes,
-          Math.max(0, 1440 + 240 - step.bedtime)
-        );
-      }
+      // 睡眠中（就寝前編成のまま起床まで）。編成決定・
+      // タップ回収・料理は起きている間だけに置き、睡眠中は
+      // 生産のみ進める（スキル発動確認は起床時点）。
+      // 区間は計算期間で切り取り済みで、従来条件では
+      // 日曜夜が翌週月曜4:00の週境界で終わる
+      const sleepMinutes =
+        step.minutes === undefined
+          ? step.sleepMinutes
+          : step.minutes;
       if (team && sleepMinutes > 0) {
         applySegment(team, sleepMinutes, {
           day: step.day,
-          start: step.bedtime,
+          dayOffset: step.dayOffset,
+          start: step.point === undefined ? step.bedtime : step.point,
+          absStart: step.abs,
           wake: step.wake,
           awake: false
         });
       }
+    }
+    if (
+      step.type === "segment" ||
+      step.type === "sleepSegment" ||
+      step.type === "meal" ||
+      step.type === "research"
+    ) {
+      const endAbs =
+        step.endAbs === undefined ? step.abs : step.endAbs;
+      currentSimulationAbs = endAbs;
+      recordShardTimeline(
+        `${dayNames[step.day]} ${minutesToClock(endAbs)}`,
+        endAbs
+      );
     }
   }
 
@@ -11438,6 +12994,9 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       researchExp,
       researchExpConvertedShards,
       researchByDay: researchByDay.slice(),
+      previousMainResearch: previousMainResearch
+        ? { ...previousMainResearch }
+        : null,
       measureStartEnergy,
       currentDayIndex,
       currentBeforeSleep,
@@ -11460,6 +13019,9 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       meals: meals.slice(),
       schedule: schedule.slice(),
       energyTimeline: energyTimeline.slice(),
+      shardTimeline: shardTimeline.slice(),
+      skillHistory: skillHistory.slice(),
+      currentSimulationAbs,
       team,
       targetRecipe,
       targetNeeds,
@@ -11486,6 +13048,9 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     researchExpConvertedShards = snap.researchExpConvertedShards;
     researchByDay.length = 0;
     researchByDay.push(...snap.researchByDay);
+    previousMainResearch = snap.previousMainResearch
+      ? { ...snap.previousMainResearch }
+      : null;
     measureStartEnergy = snap.measureStartEnergy;
     currentDayIndex = snap.currentDayIndex;
     currentBeforeSleep = snap.currentBeforeSleep;
@@ -11515,6 +13080,14 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     schedule.push(...snap.schedule);
     energyTimeline.length = 0;
     energyTimeline.push(...snap.energyTimeline);
+    shardTimeline.length = 0;
+    shardTimeline.push(...(snap.shardTimeline || []));
+    skillHistory.length = 0;
+    skillHistory.push(...(snap.skillHistory || []));
+    currentSimulationAbs =
+      snap.currentSimulationAbs === undefined
+        ? periodStartAbs
+        : snap.currentSimulationAbs;
     team = snap.team;
     targetRecipe = snap.targetRecipe;
     targetNeeds = snap.targetNeeds;
@@ -11530,8 +13103,11 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
   // 鍋拡張は次食の大成功・隙間分として近似する。
   // 最終状態の選択はこの近似ではなく実際の目的値で行う
   function beamStateScore() {
-    const energy = berryEnergy + skillEnergy + cookingEnergy;
-    const remainingMeals = Math.max(0, 21 - meals.length);
+    const energy = cumulativeEnergy();
+    const remainingMeals = Math.max(
+      0,
+      totalMealSlots - meals.length
+    );
     // 毎食料理を作れることが最優先（立ち回りルール）のため、
     // 料理なしの食事にはエナジー換算で大きなペナルティを付ける。
     // 最終選択でも保護状態以上の食数を条件にする
@@ -11593,16 +13169,21 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       // イベント倍率・おこう・グッドスリープデーは
       // 残り日数の平均倍率で近似する
       let multiplierSum = 0;
-      for (let day = currentDayIndex; day < 7; day++) {
-        multiplierSum +=
-          researchDreamShardMultiplier(allBonuses, day) *
-          (incenseByDay[day].includes("luck") ? 2 : 1) *
-          goodSleepDayMultiplier(day, goodSleepDayByDay[day]);
-      }
+      researchWeekdays
+        .slice(researchByDay.length)
+        .forEach(({ day, session }) => {
+          const incense =
+            session === "split"
+              ? splitIncenseByDay[day]
+              : incenseByDay[day];
+          multiplierSum +=
+            sleepScoreForResearch(day, session) *
+            researchDreamShardMultiplier(allBonuses, day) *
+            (incense.includes("luck") ? 2 : 1) *
+            goodSleepDayMultiplier(day, goodSleepDayByDay[day]);
+        });
       const perEnergy =
-        (sleepScoreForResearch() *
-          (3.4 + (researchRankCapReached ? 1.8 : 0))) /
-        38000;
+        (3.4 + (researchRankCapReached ? 1.8 : 0)) / 38000;
       return (
         skillShards +
         researchShards +
@@ -12191,7 +13772,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
         ? 20000 *
           ratio *
           0.004 *
-          Math.max(1, 7 - (step.day || 0))
+          Math.max(1, totalResearchNights - researchByDay.length)
         : 20000 * ratio;
     const churnPenalty = swapChurnPenalty(baseTeam, step);
     const swaps = [];
@@ -12578,7 +14159,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
         value:
           objective === "dreamShards"
             ? skillShards + researchShards
-            : berryEnergy + skillEnergy + cookingEnergy
+            : cumulativeEnergy()
       };
     });
     const protectedFinal = finalStates.find(
@@ -12628,9 +14209,37 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
   } else {
     steps.forEach(runStep);
   }
+  // 推移グラフの終点（期間終了時点）
+  const lastEnergyPoint =
+    energyTimeline[energyTimeline.length - 1];
+  if (!lastEnergyPoint || lastEnergyPoint.abs < periodEndAbs) {
+    energyTimeline.push({
+      label: `${period.endDay} ${period.endTime} 終了`,
+      total: cumulativeEnergy(),
+      abs: periodEndAbs,
+      dayOffset: Math.floor((periodEndAbs - 1) / 1440),
+      day: period.endDay
+    });
+  }
+  const lastShardPoint = shardTimeline[shardTimeline.length - 1];
+  if (
+    lastShardPoint &&
+    lastShardPoint.abs === periodEndAbs &&
+    Math.abs(
+      lastShardPoint.total - (skillShards + researchShards)
+    ) < 0.0001
+  ) {
+    lastShardPoint.label =
+      `${period.endDay} ${period.endTime} 終了`;
+  } else {
+    recordShardTimeline(
+      `${period.endDay} ${period.endTime} 終了`,
+      periodEndAbs
+    );
+  }
 
   return {
-    totalEnergy: berryEnergy + skillEnergy + cookingEnergy,
+    totalEnergy: cumulativeEnergy(),
     berryEnergy,
     skillEnergy,
     cookingEnergy,
@@ -12645,6 +14254,11 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     meals,
     schedule,
     energyTimeline,
+    shardTimeline,
+    skillHistory,
+    monteCarlo,
+    period,
+    mealSlots: totalMealSlots,
     nightCap: nightCap
       ? {
           level: nightCap.level,
@@ -12658,6 +14272,7 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
     diagnostics: {
       evaluationMode,
       objective,
+      period,
       // 先読みの診断（ビーム幅・展開数・時間切れ等）と、
       // 確率試行で使った戦略パラメータ計画
       beam: beamDiagnostics,
@@ -12665,6 +14280,13 @@ function chooseTeam(minutes, beforeSleep = false, context = {}) {
       incenseByDay,
       goodSleepDayByDay,
       pokemonIncenseByDay,
+      splitIncenseByDay,
+      splitPokemonIncenseByDay,
+      specialPickupByDay,
+      splitSpecialPickupByDay,
+      splitSleepEnabled: Boolean(
+        sleepSettings.splitSleepEnabled
+      ),
       category,
       eventFixedBerries: getEventFixedBerries(),
       eventFixedCategory: (() => {
@@ -12708,15 +14330,63 @@ function renderRotationResultHtml(result, meta = {}) {
   const cookedCount = result.meals.filter(
     meal => meal.energy > 0
   ).length;
+  const mealSlotCount =
+    result.mealSlots || result.meals.length || 21;
+  // 料理表・編成推移の行は計算期間の日付順（dayOffset）に並べる。
+  // 旧保存結果（dayOffsetなし）は従来の月〜日表示にフォールバック
+  const periodDays =
+    result.period && Array.isArray(result.period.days)
+      ? result.period.days
+      : null;
+  function dayLabel(dayOffset, dayName) {
+    const found =
+      periodDays &&
+      periodDays.find(entry => entry.dayOffset === dayOffset);
+    return found ? found.label : dayName;
+  }
+  function rowKeys(entries) {
+    const keys = [];
+    entries.forEach(entry => {
+      const key =
+        entry.dayOffset === undefined
+          ? `legacy-${entry.day}`
+          : `offset-${entry.dayOffset}`;
+      if (!keys.some(item => item.key === key)) {
+        keys.push({
+          key,
+          dayOffset: entry.dayOffset,
+          day: entry.day,
+          label: dayLabel(entry.dayOffset, entry.day)
+        });
+      }
+    });
+    return keys;
+  }
+  const mealRows = rowKeys(result.meals);
   const mealGrid =
     `<div class="meal-row meal-head"><span></span><span>朝</span><span>昼</span><span>夜</span></div>` +
-    dayOrder
-      .map(day => {
+    mealRows
+      .map(row => {
         const dayMeals = result.meals.filter(
-          meal => meal.day === day
+          meal =>
+            (meal.dayOffset === undefined
+              ? `legacy-${meal.day}`
+              : `offset-${meal.dayOffset}`) === row.key
         );
-        const cells = dayMeals
+        const cellsByIndex = [null, null, null];
+        dayMeals.forEach((meal, index) => {
+          const mealIndex =
+            meal.mealIndex === undefined ? index : meal.mealIndex;
+          if (mealIndex >= 0 && mealIndex < 3) {
+            cellsByIndex[mealIndex] = meal;
+          }
+        });
+        const cells = cellsByIndex
           .map(meal => {
+            if (!meal) {
+              // 計算期間の外にある食事スロット
+              return `<div class="meal-cell none empty"><span class="meal-name">対象外</span><span class="meal-empty-note">期間外</span></div>`;
+            }
             const stockText = Object.entries(
               meal.stockAfter || {}
             )
@@ -12740,109 +14410,221 @@ function renderRotationResultHtml(result, meta = {}) {
             );
           })
           .join("");
-        return `<div class="meal-row"><span class="meal-day">${day}</span>${cells}</div>`;
+        return `<div class="meal-row"><span class="meal-day">${row.label}</span>${cells}</div>`;
       })
       .join("");
-  // 累計エナジーの推移グラフ（SVG・装飾付き）
-  const timeline = result.energyTimeline || [];
-  const maxTotal = Math.max(
-    1,
-    ...timeline.map(point => point.total)
+  // 累計推移グラフ（SVG・装飾付き）。エナジー／ゆめのかけら共通。
+  // 横軸は計算期間の絶対時刻に合わせる（旧保存結果は点の順序）
+  function timelineGraph(timeline, color, ariaLabel) {
+    const pointsData = timeline || [];
+    const maxTotal = Math.max(
+      1,
+      ...pointsData.map(point => point.total)
+    );
+    const graphWidth = 340;
+    const graphHeight = 170;
+    const padLeft = 8;
+    const padRight = 8;
+    const padTop = 18;
+    const padBottom = 22;
+    const plotW = graphWidth - padLeft - padRight;
+    const plotH = graphHeight - padTop - padBottom;
+    const periodStart =
+      result.period && Number.isFinite(result.period.startAbs)
+        ? result.period.startAbs
+        : null;
+    const periodEnd =
+      result.period && Number.isFinite(result.period.endAbs)
+        ? result.period.endAbs
+        : null;
+    const points = pointsData.map((point, index) => ({
+      x:
+        padLeft +
+        (periodStart !== null &&
+        periodEnd !== null &&
+        periodEnd > periodStart &&
+        Number.isFinite(point.abs)
+          ? Math.min(
+              1,
+              Math.max(
+                0,
+                (point.abs - periodStart) /
+                  (periodEnd - periodStart)
+              )
+            ) * plotW
+          : pointsData.length > 1
+            ? (index / (pointsData.length - 1)) * plotW
+            : 0),
+      y: padTop + plotH - (point.total / maxTotal) * plotH,
+      label: point.label,
+      total: point.total
+    }));
+    const polyline = points
+      .map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`)
+      .join(" ");
+    const areaPath =
+      points.length > 0
+        ? `M${points[0].x},${padTop + plotH} ` +
+          points
+            .map(point => `L${point.x.toFixed(1)},${point.y.toFixed(1)}`)
+            .join(" ") +
+          ` L${points[points.length - 1].x},${padTop + plotH} Z`
+        : "";
+    const gridLines = [0.25, 0.5, 0.75, 1]
+      .map(ratio => {
+        const y = padTop + plotH - ratio * plotH;
+        return (
+          `<line x1="${padLeft}" y1="${y}" x2="${graphWidth - padRight}" y2="${y}" ` +
+          `stroke="currentColor" stroke-opacity="0.15" stroke-dasharray="3 3"/>` +
+          `<text x="${padLeft + 2}" y="${y - 3}" font-size="9" fill="currentColor" opacity="0.6">` +
+          `${formatEnergy(maxTotal * ratio)}</text>`
+        );
+      })
+      .join("");
+    const labelDays =
+      periodDays && periodStart !== null && periodEnd !== null
+        ? periodDays.map(entry => ({
+            label: entry.label,
+            x:
+              padLeft +
+              Math.min(
+                1,
+                Math.max(
+                  0,
+                  (entry.dayOffset * 1440 + 720 - periodStart) /
+                    (periodEnd - periodStart)
+                )
+              ) *
+                plotW
+          }))
+        : dayOrder.map((day, i) => ({
+            label: day,
+            x: padLeft + ((i + 0.5) / 7) * plotW
+          }));
+    const dayLabels = labelDays
+      .map(
+        entry =>
+          `<text x="${entry.x}" y="${graphHeight - 6}" font-size="10" ` +
+          `text-anchor="middle" fill="currentColor" opacity="0.7">${entry.label}</text>`
+      )
+      .join("");
+    const dots = points
+      .map(
+        point =>
+          `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="2.5" fill="${color}"/>`
+      )
+      .join("");
+    const lastPoint = points[points.length - 1];
+    const gradientId = `timelineGrad-${Math.random().toString(36).slice(2, 9)}`;
+    return (
+      `<svg class="energy-graph" viewBox="0 0 ${graphWidth} ${graphHeight}" role="img" aria-label="${ariaLabel}">` +
+      `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">` +
+      `<stop offset="0%" stop-color="${color}" stop-opacity="0.45"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0.02"/>` +
+      `</linearGradient></defs>` +
+      gridLines +
+      `<path d="${areaPath}" fill="url(#${gradientId})"/>` +
+      `<polyline points="${polyline}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` +
+      dots +
+      (lastPoint
+        ? `<text x="${Math.min(lastPoint.x, graphWidth - 70)}" y="${Math.max(12, lastPoint.y - 8)}" font-size="11" font-weight="700" fill="currentColor">${formatEnergy(maxTotal)}</text>`
+        : "") +
+      dayLabels +
+      `</svg>`
+    );
+  }
+  const graphSvg = timelineGraph(
+    result.energyTimeline || [],
+    "#f59e0b",
+    "累計エナジーの推移"
   );
-  const graphWidth = 340;
-  const graphHeight = 170;
-  const padLeft = 8;
-  const padRight = 8;
-  const padTop = 18;
-  const padBottom = 22;
-  const plotW = graphWidth - padLeft - padRight;
-  const plotH = graphHeight - padTop - padBottom;
-  const points = timeline.map((point, index) => ({
-    x:
-      padLeft +
-      (timeline.length > 1
-        ? (index / (timeline.length - 1)) * plotW
-        : 0),
-    y: padTop + plotH - (point.total / maxTotal) * plotH,
-    label: point.label,
-    total: point.total
-  }));
-  const polyline = points
-    .map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`)
-    .join(" ");
-  const areaPath =
-    points.length > 0
-      ? `M${points[0].x},${padTop + plotH} ` +
-        points
-          .map(point => `L${point.x.toFixed(1)},${point.y.toFixed(1)}`)
-          .join(" ") +
-        ` L${points[points.length - 1].x},${padTop + plotH} Z`
+  const shardGraphSvg =
+    Array.isArray(result.shardTimeline) &&
+    result.shardTimeline.length > 0
+      ? timelineGraph(
+          result.shardTimeline,
+          "#38bdf8",
+          "累計ゆめのかけらの推移"
+        )
       : "";
-  const gridLines = [0.25, 0.5, 0.75, 1]
-    .map(ratio => {
-      const y = padTop + plotH - ratio * plotH;
-      return (
-        `<line x1="${padLeft}" y1="${y}" x2="${graphWidth - padRight}" y2="${y}" ` +
-        `stroke="currentColor" stroke-opacity="0.15" stroke-dasharray="3 3"/>` +
-        `<text x="${padLeft + 2}" y="${y - 3}" font-size="9" fill="currentColor" opacity="0.6">` +
-        `${formatEnergy(maxTotal * ratio)}</text>`
-      );
-    })
-    .join("");
-  const dayLabels = dayOrder
-    .map((day, i) => {
-      const x = padLeft + ((i + 0.5) / 7) * plotW;
-      return (
-        `<text x="${x}" y="${graphHeight - 6}" font-size="10" ` +
-        `text-anchor="middle" fill="currentColor" opacity="0.7">${day}</text>`
-      );
-    })
-    .join("");
-  const dots = points
-    .map(
-      point =>
-        `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="2.5" fill="#f59e0b"/>`
-    )
-    .join("");
-  const lastPoint = points[points.length - 1];
-  const graphSvg =
-    `<svg class="energy-graph" viewBox="0 0 ${graphWidth} ${graphHeight}" role="img" aria-label="累計エナジーの推移">` +
-    `<defs><linearGradient id="energyGrad" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45"/>` +
-    `<stop offset="100%" stop-color="#f59e0b" stop-opacity="0.02"/>` +
-    `</linearGradient></defs>` +
-    gridLines +
-    `<path d="${areaPath}" fill="url(#energyGrad)"/>` +
-    `<polyline points="${polyline}" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` +
-    dots +
-    (lastPoint
-      ? `<text x="${Math.min(lastPoint.x, graphWidth - 70)}" y="${Math.max(12, lastPoint.y - 8)}" font-size="11" font-weight="700" fill="currentColor">${formatEnergy(maxTotal)}</text>`
-      : "") +
-    dayLabels +
-    `</svg>`;
-  // 編成の推移：曜日ごとに折りたたみ
-  const scheduleByDay = dayOrder
-    .map(day => {
-      const entries = result.schedule.filter(
-        entry => entry.day === day
+  // 編成の推移：日付ごとに折りたたみ
+  const scheduleByDay = rowKeys(result.schedule || [])
+    .map(row => {
+      const entries = (result.schedule || []).filter(
+        entry =>
+          (entry.dayOffset === undefined
+            ? `legacy-${entry.day}`
+            : `offset-${entry.dayOffset}`) === row.key
       );
       if (entries.length === 0) return "";
       const lines = entries
         .map(
           entry =>
-            `<div class="schedule-day"><span class="schedule-time">${entry.time}</span>${entry.members.join(" / ")}</div>`
+            `<div class="schedule-day"><span class="schedule-time">${entry.time}</span>${entry.members.join(" / ")}${entry.note ? `（${entry.note}）` : ""}</div>`
         )
         .join("");
       return (
-        `<details class="result-details"><summary>${day}曜日の編成（${entries.length}回）</summary>${lines}</details>`
+        `<details class="result-details"><summary>${row.label}曜日の編成（${entries.length}回）</summary>${lines}</details>`
       );
     })
     .join("");
+  // スキル発動履歴（確率試行のみ。期待値版は分数のため対象外）
+  const skillKindLabels = {
+    genkiAll: "げんきオール",
+    genki: "げんき回復",
+    pot: "鍋拡張",
+    chance: "料理チャンス",
+    ingredient: "食材",
+    energy: "エナジー",
+    berryBurst: "きのみバースト",
+    shards: "ゆめのかけら",
+    help: "おてつだい",
+    other: "その他"
+  };
+  const skillHistory = Array.isArray(result.skillHistory)
+    ? result.skillHistory
+    : null;
+  const skillHistoryTotal = skillHistory
+    ? skillHistory.reduce(
+        (sum, entry) => sum + (entry.count || 1),
+        0
+      )
+    : 0;
+  const skillHistoryHtml =
+    skillHistory && skillHistory.length > 0
+      ? `<details class="result-details"><summary>スキル発動履歴（確率試行・合計${skillHistoryTotal}回）</summary>` +
+        rowKeys(skillHistory)
+          .map(row => {
+            const entries = skillHistory.filter(
+              entry =>
+                (entry.dayOffset === undefined
+                  ? `legacy-${entry.day}`
+                  : `offset-${entry.dayOffset}`) === row.key
+            );
+            const lines = entries
+              .map(
+                entry =>
+                  `<div class="schedule-day"><span class="schedule-time">${entry.time}</span>` +
+                  `${entry.pokemon}：${entry.skill}` +
+                  (skillKindLabels[entry.skillKind]
+                    ? `（${skillKindLabels[entry.skillKind]}）`
+                    : "") +
+                  (entry.count > 1 ? ` ×${entry.count}` : "") +
+                  `</div>`
+              )
+              .join("");
+            return `<div class="schedule-day"><b>${row.label}曜日</b></div>${lines}`;
+          })
+          .join("") +
+        `</details>`
+      : result.monteCarlo === false
+        ? `<details class="result-details"><summary>スキル発動履歴</summary><p>期待値計算では発動回数が分数になるため、履歴は確率試行の結果でのみ表示します。</p></details>`
+        : "";
   const diagnostics = result.diagnostics || {};
   return (
     `<div class="result-summary">` +
     `<div class="result-total">${formatEnergy(result.totalEnergy)}</div>` +
-    `<div class="result-sub">${meta.subTitle || "週間合計"}／料理 ${cookedCount}/21食</div>` +
+    `<div class="result-sub">${meta.subTitle || "週間合計"}／料理 ${cookedCount}/${mealSlotCount}食</div>` +
     (meta.note
       ? `<div class="result-sub">${meta.note}</div>`
       : "") +
@@ -12879,24 +14661,53 @@ function renderRotationResultHtml(result, meta = {}) {
       : "") +
     `</div>` +
     `<div class="result-section"><h4>エナジーの推移</h4>${graphSvg}</div>` +
+    (shardGraphSvg
+      ? `<div class="result-section"><h4>ゆめのかけらの推移</h4>${shardGraphSvg}</div>`
+      : "") +
     `<div class="result-section"><h4>料理内訳</h4><div class="meal-table">${mealGrid}</div>` +
     (result.meals.some(meal => meal.tastySuccess === true)
       ? `<p class="meal-legend"><span class="meal-energy tasty">★金色</span>＝大成功した料理</p>`
       : "") +
     `</div>` +
     `<div class="result-section"><h4>編成の推移</h4>${scheduleByDay}</div>` +
+    skillHistoryHtml +
     ((result.researchByDay || []).length > 0
       ? `<details class="result-details"><summary>睡眠リサーチ内訳</summary>` +
         result.researchByDay
           .map(
             entry =>
-              `<div class="schedule-day"><span class="schedule-time">${entry.day}</span>` +
+              `<div class="schedule-day"><span class="schedule-time">${entry.day}${entry.session === "split" ? " 2回目" : result.researchByDay.some(item => item.session === "split") ? " 1回目" : ""}</span>` +
+              (entry.measureStartTime
+                ? `計測開始 ${entry.measureStartTime}` +
+                  (entry.measureEndTime
+                    ? `〜終了 ${entry.measureEndTime}`
+                    : "") +
+                  "／"
+                : "") +
               `計測開始時エナジー ${formatEnergy(entry.energyAtMeasureStart)}／睡眠スコア ${entry.sleepScore}` +
               `／かけら ${formatEnergy(entry.shards)}個` +
               (entry.expConvertedShards
                 ? `（うちEXP変換分 ${formatEnergy(entry.expConvertedShards)}個）`
                 : "") +
               `／リサーチEXP ${formatEnergy(entry.researchExp)}` +
+              (entry.spawnCount
+                ? `／出現${entry.spawnCount}匹（通常${entry.normalSpawnCount}匹${entry.specialPickupCount ? `＋特別ピックアップ（${entry.specialPickup}）1匹` : ""}${entry.pokemonIncenseCount ? "＋おこう1匹" : ""}${entry.campTicketCount ? "＋キャンチケ1匹" : ""}）`
+                : "") +
+              (entry.specialPickup
+                ? `／特別ピックアップ ${entry.specialPickup}出現（かけら約${formatEnergy(entry.specialPickupShards || 0)}個・寝顔報酬平均の近似、分割睡眠の半減は${entry.halvingStartCount || 12}匹目以降）`
+                : "") +
+              (entry.session === "split" &&
+              entry.priorSpecialPickup
+                ? `／前夜に特別ピックアップ（${entry.priorSpecialPickup}）出現のため半減は12匹目以降`
+                : "") +
+              (entry.halvedNormalCount ||
+              entry.pokemonIncenseHalved ||
+              entry.specialPickupHalved
+                ? `／${entry.halvingStartCount || 11}匹目以降半減（通常${entry.halvedNormalCount || 0}匹分${entry.specialPickupHalved ? "＋特別ピックアップ分" : ""}${entry.pokemonIncenseHalved ? "＋おこう分" : ""}）`
+                : "") +
+              (entry.halvingUnknown
+                ? "／前夜の出現数が期間外のため半減（11匹目以降、特別ピックアップ出現時は12匹目以降）は未判定"
+                : "") +
               (entry.eventResearchMultiplier &&
               entry.eventResearchMultiplier !== 1
                 ? `／イベントかけら×${entry.eventResearchMultiplier}`
@@ -12913,9 +14724,16 @@ function renderRotationResultHtml(result, meta = {}) {
               `</div>`
           )
           .join("") +
-        `<p>リサーチ期待値は攻略・検証WikiのSPO換算（ねむけパワー38,000につきかけら約3.4個・リサーチEXP約1.8）。EXモードの増量分といいキャンプチケットの出現+1匹分は含みません。ポケモンのおこう分は種族ごとの寝顔報酬（検証Wiki「寝顔図鑑」）の単純平均です。データが無い種族は出現1匹分の平均SPO（合計SPO÷8）で近似します。</p></details>`
+        `<p>リサーチ期待値は攻略・検証WikiのSPO換算（ねむけパワー38,000につきかけら約3.4個・リサーチEXP約1.8）。EXモードの増量分といいキャンプチケットの出現+1匹分は含みません。ポケモンのおこう分は種族ごとの寝顔報酬（検証Wiki「寝顔図鑑」）の単純平均です。データが無い種族は出現1匹分の平均SPO（合計SPO÷8）で近似します。出現数はフィールド別の必要ねむけパワー閾値（検証Wiki）で判定し、ポケモンのおこう・いいキャンプチケットの+1匹も数えます。アンバー渓谷・EXフィールドの閾値は検証段階のためゴールド旧発電所と同じ値で近似します。分割睡眠で合計11匹以上の場合は11匹目以降のかけら・リサーチEXPを2分の1にします（通常枠分は出現数で均等配分した近似、追加枠の順序は通常枠→特別ピックアップ→おこう→キャンチケと仮定）。特別ピックアップ（ミュウ／ダークライ）は出現率が公式未公開のため確率には入れず、おこう設定で出現を指定した回（1回目／分割睡眠2回目）だけ+1匹と寝顔報酬平均（近似）を加算し、その日は半減開始を12匹目以降にします（2回目への指定は実仕様では1回目のみのため、指定した場合の仮定計算です）。指定していない回は出現しない前提です。${result.researchByDay.some(item => item.session === "split") ? "分割睡眠の2回目は計測開始時点の累計エナジーと前夜の残り睡眠スコアで別々に計算しています。昼間のげんき回復イベントと操作不可時間は未モデル化で、2回目分のげんき回復は翌朝にまとめる近似です。" : ""}</p></details>`
       : "") +
     `<details class="result-details"><summary>料理条件</summary>` +
+    (diagnostics.period
+      ? `<p>計算期間：${diagnostics.period.startDay} ${diagnostics.period.startTime}〜${diagnostics.period.endDay} ${diagnostics.period.endTime}` +
+        (diagnostics.period.startEnergy > 0
+          ? `（開始時エナジー ${formatEnergy(diagnostics.period.startEnergy)} を累計に加算）`
+          : "") +
+        `／食事 ${diagnostics.period.mealSlots || "-"}回・睡眠リサーチ ${diagnostics.period.researchNights || "-"}回</p>`
+      : "") +
     `<p>カテゴリ ${COOKING_CATEGORY_LABELS[diagnostics.category] || diagnostics.category || "-"}${diagnostics.eventFixedCategory ? "（イベント固定）" : ""} / 候補 ${(diagnostics.candidateRecipeNames || []).join("、") || "なし"}${diagnostics.eventFixedCategory && (diagnostics.candidateRecipeNames || []).length === 0 ? "（固定カテゴリの候補が未登録のため料理できません）" : ""} / 鍋容量 ${diagnostics.basePotCapacity || "-"}${diagnostics.goodCampTicket ? "（いいキャンプチケット適用）" : ""} / 初期在庫 合計${Math.round(diagnostics.initialStockTotal || 0)}個</p>` +
     ((diagnostics.eventFixedBerries || []).length > 0
       ? `<p>好物きのみはイベントで${diagnostics.eventFixedBerries.join("・")}が固定されています（残りの枠はフィールド設定の値を使用）。</p>`
@@ -13051,8 +14869,8 @@ function renderSavedResults() {
       ["リサーチEXP", formatEnergy(a.result.researchExp || 0), formatEnergy(b.result.researchExp || 0)],
       [
         "料理回数",
-        `${a.result.meals.filter(m => m.energy > 0).length}/21食`,
-        `${b.result.meals.filter(m => m.energy > 0).length}/21食`
+        `${a.result.meals.filter(m => m.energy > 0).length}/${a.result.mealSlots || a.result.meals.length || 21}食`,
+        `${b.result.meals.filter(m => m.energy > 0).length}/${b.result.mealSlots || b.result.meals.length || 21}食`
       ],
       [
         "試行平均エナジー",
@@ -13103,7 +14921,7 @@ function renderSavedResults() {
     title.textContent =
       `${formatBackupDateTime(record.savedAt)}` +
       `／週間 ${formatEnergy(record.result.totalEnergy)}` +
-      `／料理 ${cooked}/21食`;
+      `／料理 ${cooked}/${record.result.mealSlots || record.result.meals.length || 21}食`;
     title.style.wordBreak = "keep-all";
     const summary = document.createElement("p");
     summary.className = "note";
@@ -13199,159 +15017,251 @@ function setupObjectiveAndIncense() {
   const container = document.getElementById("incenseSettings");
   if (!container) return;
   const dayNames = ["月", "火", "水", "木", "金", "土", "日"];
-  const incenseByDay = normalizeIncenseByDay(
-    basicSettings.incenseByDay
-  );
   container.replaceChildren();
-  dayNames.forEach((dayName, day) => {
-    const row = document.createElement("div");
-    row.className = "incense-row";
-    const label = document.createElement("span");
-    label.className = "incense-day";
-    label.textContent = dayName;
-    row.appendChild(label);
-    INCENSE_TYPES.forEach(type => {
-      const itemLabel = document.createElement("label");
-      itemLabel.className = "incense-item";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = incenseByDay[day].includes(type.key);
-      checkbox.title = type.effect;
-      checkbox.addEventListener("change", () => {
-        const current = normalizeIncenseByDay(
-          basicSettings.incenseByDay
+  // 1回目（夜）と分割睡眠2回目（昼間）で別々に選択する。
+  // おこうは1回のリサーチで3つまで（ポケモンのおこう含む）
+  const sections = [
+    {
+      heading: "1回目（その夜の睡眠リサーチ）",
+      incenseKey: "incenseByDay",
+      pokemonKey: "pokemonIncenseByDay",
+      pickupKey: "specialPickupByDay",
+      withGsd: true,
+      split: false
+    },
+    {
+      heading: "分割睡眠2回目（昼間）",
+      incenseKey: "splitIncenseByDay",
+      pokemonKey: "splitPokemonIncenseByDay",
+      pickupKey: "splitSpecialPickupByDay",
+      withGsd: false,
+      split: true
+    }
+  ];
+  let splitSectionElement = null;
+  sections.forEach(section => {
+    // 2回目の選択欄は分割睡眠にチェックが入っている
+    // ときだけ表示する（チェックを外しても選択は保持）
+    const sectionElement = document.createElement("div");
+    if (section.split) {
+      sectionElement.className = "incense-split-section";
+      splitSectionElement = sectionElement;
+    }
+    container.appendChild(sectionElement);
+    const heading = document.createElement("p");
+    heading.className = "incense-section-heading";
+    heading.textContent = section.heading;
+    sectionElement.appendChild(heading);
+    const incenseByDay = normalizeIncenseByDay(
+      basicSettings[section.incenseKey]
+    );
+    dayNames.forEach((dayName, day) => {
+      const row = document.createElement("div");
+      row.className = "incense-row";
+      const label = document.createElement("span");
+      label.className = "incense-day";
+      label.textContent = dayName;
+      row.appendChild(label);
+      INCENSE_TYPES.forEach(type => {
+        const itemLabel = document.createElement("label");
+        itemLabel.className = "incense-item";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = incenseByDay[day].includes(type.key);
+        checkbox.title = type.effect;
+        checkbox.addEventListener("change", () => {
+          const current = normalizeIncenseByDay(
+            basicSettings[section.incenseKey]
+          );
+          if (checkbox.checked) {
+            const pokemonIncense =
+              normalizePokemonIncenseByDay(
+                basicSettings[section.pokemonKey]
+              )[day];
+            if (
+              current[day].length + (pokemonIncense ? 1 : 0) >=
+              3
+            ) {
+              checkbox.checked = false;
+              showToast(
+                "おこうは1回のリサーチで3つまでです"
+              );
+              return;
+            }
+            current[day].push(type.key);
+          } else {
+            current[day] = current[day].filter(
+              key => key !== type.key
+            );
+          }
+          basicSettings[section.incenseKey] = current;
+          saveBasicSettings();
+        });
+        itemLabel.append(
+          checkbox,
+          document.createTextNode(type.label)
         );
-        if (checkbox.checked) {
-          const pokemonIncense = normalizePokemonIncenseByDay(
-            basicSettings.pokemonIncenseByDay
-          )[day];
-          if (
-            current[day].length + (pokemonIncense ? 1 : 0) >=
-            3
-          ) {
-            checkbox.checked = false;
-            showToast("おこうは1日に3つまでです");
+        row.appendChild(itemLabel);
+      });
+      if (section.withGsd) {
+        // グッドスリープデー（満月当日／前後／なし）
+        const gsdSelect = document.createElement("select");
+        gsdSelect.className = "gsd-select";
+        gsdSelect.title = "グッドスリープデー";
+        [
+          ["", "GSDなし"],
+          ["full", `満月×${goodSleepDayMultiplier(day, "full")}`],
+          ["adjacent", "前後×1.5"]
+        ].forEach(([value, text]) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = text;
+          gsdSelect.appendChild(option);
+        });
+        gsdSelect.value = normalizeGoodSleepDayByDay(
+          basicSettings.goodSleepDayByDay
+        )[day];
+        gsdSelect.addEventListener("change", () => {
+          const current = normalizeGoodSleepDayByDay(
+            basicSettings.goodSleepDayByDay
+          );
+          current[day] = gsdSelect.value;
+          basicSettings.goodSleepDayByDay = current;
+          saveBasicSettings();
+        });
+        row.appendChild(gsdSelect);
+      }
+      {
+        // 特別ピックアップ出現の指定（1回目・2回目とも）。
+        // 出現率は公式未公開のため、出現した前提で計算する
+        // 回だけ指定する。自動では出現前提にしない。
+        // 実仕様では1回目のみだが、2回目にも置けるようにする
+        const pickupSelect = document.createElement("select");
+        pickupSelect.className = "pickup-select";
+        pickupSelect.title = section.split
+          ? "特別ピックアップ出現（分割睡眠2回目リサーチに出現した前提で計算）"
+          : "特別ピックアップ出現（その夜の1回目リサーチに出現した前提で計算）";
+        [
+          ["", "特別出現なし"],
+          ["ミュウ", "ミュウ出現"],
+          ["ダークライ", "ダークライ出現"]
+        ].forEach(([value, text]) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = text;
+          pickupSelect.appendChild(option);
+        });
+        pickupSelect.value = normalizeSpecialPickupByDay(
+          basicSettings[section.pickupKey]
+        )[day];
+        pickupSelect.addEventListener("change", () => {
+          const current = normalizeSpecialPickupByDay(
+            basicSettings[section.pickupKey]
+          );
+          current[day] = pickupSelect.value;
+          basicSettings[section.pickupKey] = current;
+          saveBasicSettings();
+        });
+        row.appendChild(pickupSelect);
+      }
+      // ポケモンのおこう（種族名を入力・候補から選択。空欄=なし）
+      const pokemonInput = document.createElement("input");
+      pokemonInput.type = "text";
+      pokemonInput.className = "pokemon-incense-input";
+      pokemonInput.placeholder = "ポケモンのおこう（検索）";
+      pokemonInput.autocomplete = "off";
+      pokemonInput.value = normalizePokemonIncenseByDay(
+        basicSettings[section.pokemonKey]
+      )[day];
+      pokemonInput.addEventListener("change", () => {
+        const name = pokemonInput.value.trim();
+        const current = normalizePokemonIncenseByDay(
+          basicSettings[section.pokemonKey]
+        );
+        if (name) {
+          if (!AVAILABLE_POKEMON_INCENSE.has(name)) {
+            pokemonInput.value = current[day];
+            showToast("そのおこうは存在しません");
             return;
           }
-          current[day].push(type.key);
-        } else {
-          current[day] = current[day].filter(
-            key => key !== type.key
-          );
+          const incenseCount = normalizeIncenseByDay(
+            basicSettings[section.incenseKey]
+          )[day].length;
+          if (!current[day] && incenseCount >= 3) {
+            pokemonInput.value = "";
+            showToast(
+              "おこうは1回のリサーチで3つまでです"
+            );
+            return;
+          }
         }
-        basicSettings.incenseByDay = current;
+        current[day] = name;
+        basicSettings[section.pokemonKey] = current;
         saveBasicSettings();
       });
-      itemLabel.append(
-        checkbox,
-        document.createTextNode(type.label)
-      );
-      row.appendChild(itemLabel);
-    });
-    // グッドスリープデー（満月当日／前後／なし）
-    const gsdSelect = document.createElement("select");
-    gsdSelect.className = "gsd-select";
-    gsdSelect.title = "グッドスリープデー";
-    [
-      ["", "GSDなし"],
-      ["full", `満月×${goodSleepDayMultiplier(day, "full")}`],
-      ["adjacent", "前後×1.5"]
-    ].forEach(([value, text]) => {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = text;
-      gsdSelect.appendChild(option);
-    });
-    gsdSelect.value = normalizeGoodSleepDayByDay(
-      basicSettings.goodSleepDayByDay
-    )[day];
-    gsdSelect.addEventListener("change", () => {
-      const current = normalizeGoodSleepDayByDay(
-        basicSettings.goodSleepDayByDay
-      );
-      current[day] = gsdSelect.value;
-      basicSettings.goodSleepDayByDay = current;
-      saveBasicSettings();
-    });
-    row.appendChild(gsdSelect);
-    // ポケモンのおこう（種族名を入力・候補から選択。空欄=なし）
-    const pokemonInput = document.createElement("input");
-    pokemonInput.type = "text";
-    pokemonInput.className = "pokemon-incense-input";
-    pokemonInput.placeholder = "ポケモンのおこう（検索）";
-    pokemonInput.autocomplete = "off";
-    pokemonInput.value = normalizePokemonIncenseByDay(
-      basicSettings.pokemonIncenseByDay
-    )[day];
-    pokemonInput.addEventListener("change", () => {
-      const name = pokemonInput.value.trim();
-      const current = normalizePokemonIncenseByDay(
-        basicSettings.pokemonIncenseByDay
-      );
-      if (name) {
-        if (!AVAILABLE_POKEMON_INCENSE.has(name)) {
-          pokemonInput.value = current[day];
-          showToast("そのおこうは存在しません");
-          return;
-        }
-        const incenseCount = normalizeIncenseByDay(
-          basicSettings.incenseByDay
-        )[day].length;
-        if (!current[day] && incenseCount >= 3) {
-          pokemonInput.value = "";
-          showToast("おこうは1日に3つまでです");
-          return;
-        }
-      }
-      current[day] = name;
-      basicSettings.pokemonIncenseByDay = current;
-      saveBasicSettings();
-    });
-    // 検索付き候補リスト（入力で絞り込み、タップで選択）
-    const wrapper = document.createElement("div");
-    wrapper.className = "pokemon-incense-wrap";
-    const suggestions = document.createElement("div");
-    suggestions.className = "pokemon-incense-suggestions";
-    suggestions.hidden = true;
-    function renderSuggestions() {
-      const query = pokemonInput.value.trim();
-      suggestions.replaceChildren();
-      if (!query) {
-        suggestions.hidden = true;
-        return;
-      }
-      const matches = [...AVAILABLE_POKEMON_INCENSE]
-        .filter(name => name.includes(query))
-        .slice(0, 20);
-      if (matches.length === 0) {
-        suggestions.hidden = true;
-        return;
-      }
-      matches.forEach(name => {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "pokemon-incense-suggestion";
-        item.textContent = name;
-        item.addEventListener("click", () => {
-          pokemonInput.value = name;
+      // 検索付き候補リスト（入力で絞り込み、タップで選択）
+      const wrapper = document.createElement("div");
+      wrapper.className = "pokemon-incense-wrap";
+      const suggestions = document.createElement("div");
+      suggestions.className = "pokemon-incense-suggestions";
+      suggestions.hidden = true;
+      function renderSuggestions() {
+        const query = pokemonInput.value.trim();
+        suggestions.replaceChildren();
+        if (!query) {
           suggestions.hidden = true;
-          pokemonInput.dispatchEvent(new Event("change"));
+          return;
+        }
+        const matches = [...AVAILABLE_POKEMON_INCENSE]
+          .filter(name => name.includes(query))
+          .slice(0, 20);
+        if (matches.length === 0) {
+          suggestions.hidden = true;
+          return;
+        }
+        matches.forEach(name => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "pokemon-incense-suggestion";
+          item.textContent = name;
+          item.addEventListener("click", () => {
+            pokemonInput.value = name;
+            suggestions.hidden = true;
+            pokemonInput.dispatchEvent(new Event("change"));
+          });
+          suggestions.appendChild(item);
         });
-        suggestions.appendChild(item);
+        suggestions.hidden = false;
+      }
+      pokemonInput.addEventListener("input", renderSuggestions);
+      pokemonInput.addEventListener("focus", renderSuggestions);
+      pokemonInput.addEventListener("blur", () => {
+        setTimeout(() => {
+          suggestions.hidden = true;
+        }, 200);
       });
-      suggestions.hidden = false;
-    }
-    pokemonInput.addEventListener("input", renderSuggestions);
-    pokemonInput.addEventListener("focus", renderSuggestions);
-    pokemonInput.addEventListener("blur", () => {
-      setTimeout(() => {
-        suggestions.hidden = true;
-      }, 200);
+      wrapper.append(pokemonInput, suggestions);
+      row.appendChild(wrapper);
+      sectionElement.appendChild(row);
     });
-    wrapper.append(pokemonInput, suggestions);
-    row.appendChild(wrapper);
-    container.appendChild(row);
   });
+  // 分割睡眠チェックと2回目おこう選択欄の表示を連動させる
+  const splitCheckbox =
+    document.getElementById("splitSleepEnabled");
+  const updateSplitSectionVisibility = () => {
+    if (!splitSectionElement) return;
+    const enabled = splitCheckbox
+      ? splitCheckbox.checked
+      : Boolean(sleepSettings.splitSleepEnabled);
+    splitSectionElement.hidden = !enabled;
+  };
+  updateSplitSectionVisibility();
+  if (splitCheckbox) {
+    splitCheckbox.addEventListener(
+      "change",
+      updateSplitSectionVisibility
+    );
+  }
 }
 
 function setupRotationCalculation() {
@@ -13691,12 +15601,75 @@ function setupRotationCalculation() {
                 )
                 .filter(Boolean)
                 .join(" ");
+            const splitText = sleepSettings.splitSleepEnabled
+              ? normalizeIncenseByDay(
+                  basicSettings.splitIncenseByDay
+                )
+                  .map((list, day) =>
+                    list.length > 0
+                      ? `${["月", "火", "水", "木", "金", "土", "日"][day]}:${list.map(key => (INCENSE_TYPES.find(item => item.key === key) || {}).label || key).join("・")}`
+                      : null
+                  )
+                  .filter(Boolean)
+                  .join(" ")
+              : "";
+            const splitPokemonText =
+              sleepSettings.splitSleepEnabled
+                ? normalizePokemonIncenseByDay(
+                    basicSettings.splitPokemonIncenseByDay
+                  )
+                    .map((name, day) =>
+                      name
+                        ? `${["月", "火", "水", "木", "金", "土", "日"][day]}:${name}`
+                        : null
+                    )
+                    .filter(Boolean)
+                    .join(" ")
+                : "";
+            const splitPickupText =
+              sleepSettings.splitSleepEnabled
+                ? normalizeSpecialPickupByDay(
+                    basicSettings.splitSpecialPickupByDay
+                  )
+                    .map((name, day) =>
+                      name
+                        ? `${["月", "火", "水", "木", "金", "土", "日"][day]}:${name}`
+                        : null
+                    )
+                    .filter(Boolean)
+                    .join(" ")
+                : "";
+            const pickupText = normalizeSpecialPickupByDay(
+              basicSettings.specialPickupByDay
+            )
+              .map((name, day) =>
+                name
+                  ? `${["月", "火", "水", "木", "金", "土", "日"][day]}:${name}`
+                  : null
+              )
+              .filter(Boolean)
+              .join(" ");
             return (
               (gsdText
                 ? `／グッドスリープデー ${gsdText}`
                 : "") +
+              (pickupText
+                ? `／特別ピックアップ出現指定 ${pickupText}`
+                : "") +
               (pokemonText
                 ? `／ポケモンのおこう ${pokemonText}`
+                : "") +
+              (sleepSettings.splitSleepEnabled
+                ? `／分割睡眠あり` +
+                  (splitText
+                    ? `・2回目おこう ${splitText}`
+                    : "") +
+                  (splitPokemonText
+                    ? `・2回目ポケモンのおこう ${splitPokemonText}`
+                    : "") +
+                  (splitPickupText
+                    ? `・2回目特別ピックアップ出現指定 ${splitPickupText}`
+                    : "")
                 : "")
             );
           })();
@@ -13721,6 +15694,11 @@ function setupRotationCalculation() {
             meals: result.meals,
             schedule: result.schedule,
             energyTimeline: result.energyTimeline,
+            shardTimeline: result.shardTimeline,
+            skillHistory: result.skillHistory,
+            monteCarlo: true,
+            period: result.period,
+            mealSlots: result.mealSlots,
             nightCap: result.nightCap,
             diagnostics: result.diagnostics,
             // 100回平均はボタン押下後に追加される（未計算はnull）
@@ -13781,13 +15759,18 @@ function setupRotationCalculation() {
             diagnostics: result.diagnostics,
             nightCap: result.nightCap,
             expectedNightCap: expected.nightCap,
+            period: result.period,
+            mealSlots: result.mealSlots,
+            energyTimeline: result.energyTimeline,
+            shardTimeline: result.shardTimeline,
+            skillHistory: result.skillHistory,
             meals: result.meals,
             schedule: result.schedule
           }
         };
         const resultMeta = {
           subTitle:
-            `週間合計（確率試行1回分・編成先読みあり・基準戦略バッファ${bestStrategy.bufferMeals}食分・食材枠${bestStrategy.ingredientSlotBase}）`,
+            `期間合計（${result.period.startDay} ${result.period.startTime}〜${result.period.endDay} ${result.period.endTime}・確率試行1回分・編成先読みあり・基準戦略バッファ${bestStrategy.bufferMeals}食分・食材枠${bestStrategy.ingredientSlotBase}）`,
           note:
             `期待値計算（先読み）では ${formatEnergy(expected.totalEnergy)}` +
             `／かけら ${formatEnergy(expected.totalShards)}個` +

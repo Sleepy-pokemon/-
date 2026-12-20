@@ -11,10 +11,10 @@
   <title>ポケスリ週間最適編成ツール</title>
 
   <!-- CSSを読み込む -->
-  <link rel="stylesheet" href="styles.css?v=29">
+  <link rel="stylesheet" href="styles.css?v=33">
 
   <!-- JavaScriptを読み込む -->
-  <script src="app.js?v=107" defer></script>
+  <script src="app.js?v=115" defer></script>
 </head>
 
 <body>
@@ -372,7 +372,7 @@
           <input id="endTime" name="endTime"
             type="time" value="03:00" required>
 
-          <small>初期設定は翌週月曜日の3:00です。</small>
+          <small>初期設定は翌週月曜日の3:00です。開始・終了を変更すると、その期間の編成・食事・睡眠リサーチだけを計算し、開始時エナジーを累計に加算します（最大1週間）。</small>
         </div>
 
         <!-- 保存ボタン -->
@@ -462,40 +462,6 @@
           <div id="sleepWeekdaySettings"></div>
         </div>
 
-        <!-- 分割睡眠 -->
-        <div class="card">
-          <h3>分割睡眠</h3>
-          <p>
-            1日の睡眠を2回に分ける場合に設定します。
-          </p>
-
-          <label class="checkbox-label" for="splitSleepEnabled">
-            <input type="checkbox" id="splitSleepEnabled"
-              name="splitSleepEnabled">
-            分割睡眠を使用する
-          </label>
-
-          <div id="splitSleepSettings" hidden>
-            <p>
-              2回目の睡眠時間を設定します。
-              1回目と2回目の睡眠時間は別々に計算します。
-            </p>
-
-            <label for="splitSleepBedtime">2回目の就寝時刻</label>
-            <input type="time" id="splitSleepBedtime"
-              name="splitSleepBedtime" value="14:00">
-
-            <label for="splitSleepWakeTime">2回目の起床時刻</label>
-            <input type="time" id="splitSleepWakeTime"
-              name="splitSleepWakeTime" value="15:30">
-
-            <p class="sleep-duration">
-              2回目の睡眠時間：
-              <strong id="splitSleepDuration">1時間30分</strong>
-            </p>
-          </div>
-        </div>
-
         <!-- Pokémon GO Plus+ -->
         <div class="card">
           <h3>Pokémon GO Plus+</h3>
@@ -510,13 +476,23 @@
           </label>
 
           <div id="goPlusSettings" hidden>
-            <label for="goPlusMeasureStartTime">計測開始時刻</label>
+            <label for="goPlusMeasureStartTime">
+              1回目の計測開始時刻（一括設定・変更すると全曜日に反映）
+            </label>
             <input type="time" id="goPlusMeasureStartTime"
               name="goPlusMeasureStartTime" value="23:00">
 
-            <label for="goPlusMeasureEndTime">計測終了時刻</label>
+            <label for="goPlusMeasureEndTime">
+              1回目の計測終了時刻（一括設定・変更すると全曜日に反映）
+            </label>
             <input type="time" id="goPlusMeasureEndTime"
               name="goPlusMeasureEndTime" value="07:30">
+
+            <p>
+              曜日別の1回目の計測開始〜終了時刻
+              （その曜日の夜に開始し、翌朝に終了）
+            </p>
+            <div id="goPlusMeasureStartByDay"></div>
 
             <label for="goPlusFriendshipLevel">
               ナイトキャップピカチュウのなつき度（0で反映なし）
@@ -539,6 +515,47 @@
               タップできない時間は、上で設定した毎日の睡眠時間
               （実際の睡眠時間）を参照します。
             </small>
+          </div>
+        </div>
+
+        <!-- 分割睡眠 -->
+        <div class="card">
+          <h3>分割睡眠</h3>
+          <p>
+            1日の睡眠を2回に分ける場合に設定します。
+          </p>
+
+          <label class="checkbox-label" for="splitSleepEnabled">
+            <input type="checkbox" id="splitSleepEnabled"
+              name="splitSleepEnabled">
+            分割睡眠を使用する
+          </label>
+
+          <div id="splitSleepSettings" hidden>
+            <p>
+              2回目の睡眠時間を設定します。
+              1回目と2回目の睡眠時間は別々に計算します。
+            </p>
+
+            <label for="splitSleepBedtime">
+              2回目の就寝時刻（一括設定・変更すると全曜日に反映）
+            </label>
+            <input type="time" id="splitSleepBedtime"
+              name="splitSleepBedtime" value="14:00">
+
+            <label for="splitSleepWakeTime">
+              2回目の起床時刻（一括設定・変更すると全曜日に反映）
+            </label>
+            <input type="time" id="splitSleepWakeTime"
+              name="splitSleepWakeTime" value="15:30">
+
+            <p>曜日別の2回目（その曜日の昼間・就寝〜起床）</p>
+            <div id="splitSleepByDay"></div>
+
+            <p class="sleep-duration">
+              2回目の睡眠時間：
+              <strong id="splitSleepDuration">1時間30分</strong>
+            </p>
           </div>
         </div>
 
@@ -994,14 +1011,23 @@
           週間シミュレーションの料理と編成変更のタイミングに使用します。
         </p>
 
-        <label for="mealTimeBreakfast">朝食</label>
+        <label for="mealTimeBreakfast">
+          朝食（一括設定・変更すると全曜日に反映）
+        </label>
         <input id="mealTimeBreakfast" type="time" value="08:00">
 
-        <label for="mealTimeLunch">昼食</label>
+        <label for="mealTimeLunch">
+          昼食（一括設定・変更すると全曜日に反映）
+        </label>
         <input id="mealTimeLunch" type="time" value="13:00">
 
-        <label for="mealTimeDinner">夕食</label>
+        <label for="mealTimeDinner">
+          夕食（一括設定・変更すると全曜日に反映）
+        </label>
         <input id="mealTimeDinner" type="time" value="19:00">
+
+        <p>曜日別の食事時間（朝・昼・夜）</p>
+        <div id="mealTimesByDay"></div>
 
         <label for="initialPotExpansion">
           開始時点の鍋拡張数（空欄なら月曜朝分まで拡張済み）
@@ -1605,9 +1631,13 @@
         </select>
 
         <details class="result-details">
-          <summary>おこう（曜日ごと・1日3つまで）</summary>
+          <summary>おこう（曜日ごと・1回のリサーチで3つまで）</summary>
           <p>
-            その夜の睡眠リサーチに使うおこうを選択します。
+            その夜の睡眠リサーチ（1回目）に使うおこうを選択します。
+            睡眠設定で分割睡眠にチェックを入れると、
+            2回目（昼間）のおこう選択欄が下段に表示され、
+            1回目とは別に選択できます。
+            おこうは1回のリサーチで3つまでです。
             こううん＝リサーチのかけら×2、
             しゅうちゅう＝リサーチEXP×2、
             かいふく＝げんき回復×2が計算に反映されます。
@@ -1618,6 +1648,12 @@
             前後は×1.5）がリサーチ計算に反映されます。
             ポケモンのおこうは種族名を入れると追加出現1匹分を
             平均SPOで近似して上乗せします（おこう3枠のうち1枠）。
+            特別ピックアップ（ミュウ／ダークライ）は出現率が
+            公式未公開のため確率には入れず、出現した前提で
+            計算したい曜日だけ指定してください
+            （通常枠とは別に+1匹、分割睡眠の報酬半減は
+            12匹目以降になります）。実仕様では1回目のみですが、
+            分割睡眠2回目の欄でも指定できます。
           </p>
           <div id="incenseSettings"></div>
         </details>
