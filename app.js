@@ -15374,8 +15374,12 @@ function setupObjectiveAndIncense() {
       pokemonInput.value = normalizePokemonIncenseByDay(
         basicSettings[section.pokemonKey]
       )[day];
-      pokemonInput.addEventListener("change", () => {
-        const rawName = pokemonInput.value.trim();
+      // 入力値を確定して保存する。名前だけ（「ラティオス」）でも
+      // 「〜のおこう」付きでも、ひらがなでも通る。
+      // showError=false のときは解決できない入力を黙って見送る
+      // （入力途中・候補タップ直前のblurなどで誤って弾かないため）
+      function commitPokemonIncense(rawValue, showError) {
+        const rawName = String(rawValue || "").trim();
         const current = normalizePokemonIncenseByDay(
           basicSettings[section.pokemonKey]
         );
@@ -15385,6 +15389,7 @@ function setupObjectiveAndIncense() {
           // 表記ゆれを吸収して正式な種族名に直す
           name = resolvePokemonIncenseName(rawName);
           if (!name) {
+            if (!showError) return false;
             pokemonInput.value = current[day];
             const query = normalizeIncenseSearchText(rawName);
             if (query === "ミュウ" || query === "ダークライ") {
@@ -15393,25 +15398,36 @@ function setupObjectiveAndIncense() {
                 "特別ピックアップで指定してください"
               );
             } else {
-              showToast("そのおこうは存在しません");
+              showToast(
+                `「${rawName}」のおこうは存在しません`
+              );
             }
-            return;
+            return false;
           }
           const incenseCount = normalizeIncenseByDay(
             basicSettings[section.incenseKey]
           )[day].length;
           if (!current[day] && incenseCount >= 3) {
+            if (!showError) return false;
             pokemonInput.value = current[day];
             showToast(
               "おこうは1回のリサーチで3つまでです"
             );
-            return;
+            return false;
           }
-          pokemonInput.value = name;
+          // 入力途中の即時保存では表示を書き換えない
+          // （IME変換中の文字列を壊さないため）
+          if (showError) pokemonInput.value = name;
         }
-        current[day] = name;
-        basicSettings[section.pokemonKey] = current;
-        saveBasicSettings();
+        if (current[day] !== name) {
+          current[day] = name;
+          basicSettings[section.pokemonKey] = current;
+          saveBasicSettings();
+        }
+        return true;
+      }
+      pokemonInput.addEventListener("change", () => {
+        commitPokemonIncense(pokemonInput.value, true);
       });
       // 検索付き候補リスト（入力で絞り込み、タップで選択）
       const wrapper = document.createElement("div");
@@ -15449,18 +15465,58 @@ function setupObjectiveAndIncense() {
           item.type = "button";
           item.className = "pokemon-incense-suggestion";
           item.textContent = name;
-          item.addEventListener("click", () => {
+          // 候補タップ時はclickより先に入力欄のblur→changeが
+          // 入力途中の文字列（「ラティ」等）で発火し、
+          // 「存在しません」と誤って弾かれることがある。
+          // pointerdown/touchstartの時点で確定し、preventDefaultで
+          // blur自体を止める。clickはキーボード操作用に残し、
+          // 同じ選択の二重発火は時刻で弾く
+          const selectSuggestion = event => {
+            event.preventDefault();
+            const now = Date.now();
+            if (
+              pokemonInput.dataset.lastSuggestionName === name &&
+              now - Number(
+                pokemonInput.dataset.lastSuggestionAt || 0
+              ) < 700
+            ) {
+              return;
+            }
+            pokemonInput.dataset.lastSuggestionName = name;
+            pokemonInput.dataset.lastSuggestionAt = String(now);
             pokemonInput.value = name;
             suggestions.hidden = true;
-            pokemonInput.dispatchEvent(new Event("change"));
+            commitPokemonIncense(name, true);
+          };
+          item.addEventListener("pointerdown", selectSuggestion);
+          item.addEventListener("touchstart", selectSuggestion, {
+            passive: false
           });
+          item.addEventListener("click", selectSuggestion);
           suggestions.appendChild(item);
         });
         suggestions.hidden = false;
       }
-      pokemonInput.addEventListener("input", renderSuggestions);
+      pokemonInput.addEventListener("input", event => {
+        renderSuggestions();
+        // 名前が最後まで入力できた時点で即保存する。
+        // changeが来ない／遅れる環境でも名前だけで通る。
+        // IME変換中は確定前の文字列なので保存しない
+        if (
+          !event.isComposing &&
+          resolvePokemonIncenseName(pokemonInput.value)
+        ) {
+          commitPokemonIncense(pokemonInput.value, false);
+        }
+      });
       pokemonInput.addEventListener("focus", renderSuggestions);
       pokemonInput.addEventListener("blur", () => {
+        // changeが発火しない経路でも、解決できる入力は
+        // ここで確定する。解決できない入力はchange側の
+        // エラー表示に任せ、候補タップ直前では弾かない
+        if (resolvePokemonIncenseName(pokemonInput.value)) {
+          commitPokemonIncense(pokemonInput.value, true);
+        }
         setTimeout(() => {
           suggestions.hidden = true;
         }, 200);
