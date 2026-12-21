@@ -290,14 +290,34 @@ const PACK_ONLY_POKEMON_INCENSE = new Set([
   "ガーディ (ヒスイ)"
 ]);
 
+// おこう入力の表記ゆれを吸収して正式な種族名に直す。
+// 「ラティオスのおこう」の接尾辞、ひらがな、空白、
+// 全角／半角括弧、半角カタカナの違いを許容する。
+// 実在しないおこうは null を返す
+// （normalizeSearchText は後方で定義されるが、関数宣言
+// のため巻き上げられてここから呼べる）
+function normalizeIncenseSearchText(text) {
+  return normalizeSearchText(text)
+    .replace(/(ノ)?(オコウ|オ香|御香)$/, "");
+}
+
+function resolvePokemonIncenseName(value) {
+  const query = normalizeIncenseSearchText(value);
+  if (!query) return null;
+  for (const name of AVAILABLE_POKEMON_INCENSE) {
+    if (normalizeSearchText(name) === query) return name;
+  }
+  return null;
+}
+
 function normalizePokemonIncenseByDay(value) {
   const days = Array.isArray(value) ? value : [];
   return Array.from({ length: 7 }, (_, day) => {
     const name =
-      typeof days[day] === "string" ? days[day].trim() : "";
-    if (!name) return "";
-    // 実在が確認されているおこうだけを残す
-    return AVAILABLE_POKEMON_INCENSE.has(name) ? name : "";
+      typeof days[day] === "string" ? days[day] : "";
+    if (!name.trim()) return "";
+    // 実在が確認されているおこうだけを、正式な種族名で残す
+    return resolvePokemonIncenseName(name) || "";
   });
 }
 
@@ -6187,10 +6207,176 @@ function startEditPokemon(index) {
    54. ポケモンの手動登録・編集
 ========================================= */
 
+
+// メインスキルの日本語名（種族マスターの英名キー→ゲーム内表記）
+// ボックスの保存形式（CSVと同じ日本語名）に合わせる
+const MAIN_SKILL_NAME_JA = {
+  "Berry Burst": "きのみバースト",
+  "Berry Burst (Disguise)": "ばけのかわ (きのみバースト)",
+  "Berry Burst (Draco Meteor)": "りゅうせいぐん (きのみバースト)",
+  "Berry Zone (Psystrike)": "サイコブレイク (きのみゾーン)",
+  "Charge Energy S": "げんきチャージS",
+  "Charge Energy S (Moonlight)": "つきのひかり (げんきチャージS)",
+  "Charge Strength M": "エナジーチャージM",
+  "Charge Strength M (Bad Dreams)": "ナイトメア (エナジーチャージM)",
+  "Charge Strength S": "エナジーチャージS",
+  "Charge Strength S (Random)": "エナジーチャージS (ランダム)",
+  "Charge Strength S (Stockpile)": "たくわえる (エナジーチャージS)",
+  "Cooking Advance S (Mystical Fire)": "マジカルフレイム (料理アドバンスS)",
+  "Cooking Assist S (Bulk Up)": "ビルドアップ (料理アシストS)",
+  "Cooking Power-Up S": "料理パワーアップS",
+  "Cooking Power-Up S (Minus)": "マイナス (料理パワーアップS)",
+  "Dream Shard Magnet S": "ゆめのかけらゲットS",
+  "Dream Shard Magnet S (Aura Sphere)": "はどうだん (ゆめのかけらゲットS)",
+  "Dream Shard Magnet S (Random)": "ゆめのかけらゲットS (ランダム)",
+  "Energizing Cheer S": "げんきエールS",
+  "Energizing Cheer S (Heal Pulse)": "いやしのはどう (げんきエールS)",
+  "Energizing Cheer S (Nuzzle)": "ほっぺすりすり (げんきエールS)",
+  "Energy for Everyone S": "げんきオールS",
+  "Energy for Everyone S (Berry Juice)": "きのみジュース (げんきオールS)",
+  "Energy for Everyone S (Lunar Blessing)": "みかづきのいのり (げんきオールS)",
+  "Extra Helpful S": "おてつだいサポートS",
+  "Helper Boost": "おてつだいブースト",
+  "Ingredient Draw S": "食材セレクトS",
+  "Ingredient Draw S (Hyper Cutter)": "かいりきバサミ (食材セレクトS)",
+  "Ingredient Draw S (Super Luck)": "きょううん (食材セレクトS)",
+  "Ingredient Magnet S": "食材ゲットS",
+  "Ingredient Magnet S (Plus)": "プラス (食材ゲットS)",
+  "Ingredient Magnet S (Present)": "プレゼント (食材ゲットS)",
+  "Metronome": "ゆびをふる",
+  "Skill Copy (Mimic)": "ものまね (スキルコピー)",
+  "Skill Copy (Transform)": "へんしん (スキルコピー)",
+  "Skillful Help S": "おてつだいカバーS",
+  "Tasty Chance S": "料理チャンスS",
+  "Versatile": "へんげんじざい"
+};
+
+// 検索用の正規化：半角カタカナ・全角英数（NFKC）、
+// ひらがな→カタカナ、空白・括弧の揺れを吸収
+function normalizeSearchText(text) {
+  return String(text || "")
+    .normalize("NFKC")
+    .replace(/[\u3041-\u3096]/g, ch =>
+      String.fromCharCode(ch.charCodeAt(0) + 0x60))
+    .replace(/[\s　]/g, "")
+    .replace(/（/g, "(")
+    .replace(/）/g, ")")
+    .toLowerCase();
+}
+
+// 種族を選んだとき、食材（ABC配列）とメインスキルを自動入力する
+function fillPokemonFormFromMaster(name) {
+  const master = POKEMON_MASTER_BY_NAME.get(
+    normalizePokemonName(name)
+  );
+  if (!master) return;
+  const ingredientName = key => {
+    const item = INGREDIENT_LIST.find(entry => entry.key === key);
+    return item ? item.name : "";
+  };
+  const setValue = (id, value) => {
+    const input = document.getElementById(id);
+    if (input && value) input.value = value;
+  };
+  if (master.mythIngredients) {
+    // 幻のポケモンは全食材から選べるため、既定の候補だけ入れる
+    const keys = master.mythIngredients.map(item => item[0]);
+    setValue("ingredient1", ingredientName(keys[0]));
+    setValue("ingredient2", ingredientName(keys[1] || keys[0]));
+    setValue("ingredient3", ingredientName(keys[2] || keys[0]));
+  } else {
+    const ing1 = ingredientName(master.ing1 && master.ing1[0]);
+    const ing2 = master.ing2
+      ? ingredientName(master.ing2[0]) : ing1;
+    const ing3 = master.ing3
+      ? ingredientName(master.ing3[0]) : ing2;
+    setValue("ingredient1", ing1);
+    setValue("ingredient2", ing2);
+    setValue("ingredient3", ing3);
+  }
+  setValue(
+    "mainSkill",
+    MAIN_SKILL_NAME_JA[master.mainSkill] || master.mainSkill
+  );
+}
+
+// ポケモン名の検索付き選択（ポケモンのおこうと同じ方式：
+// 入力で候補を絞り込み、タップで選択）。手入力も従来通り可能
+function setupPokemonNameSearch() {
+  const input = document.getElementById("pokemonName");
+  const suggestions =
+    document.getElementById("pokemonNameSuggestions");
+  if (!input || !suggestions) return;
+  const names = POKEMON_MASTER_DATA.map(row => row[0]);
+
+  function renderSuggestions() {
+    const query = normalizeSearchText(input.value);
+    suggestions.replaceChildren();
+    if (!query) {
+      suggestions.hidden = true;
+      return;
+    }
+    const matches = names
+      .filter(name =>
+        normalizeSearchText(name).includes(query))
+      .sort((a, b) => {
+        const aHead = normalizeSearchText(a).startsWith(query);
+        const bHead = normalizeSearchText(b).startsWith(query);
+        return (bHead ? 1 : 0) - (aHead ? 1 : 0);
+      })
+      .slice(0, 20);
+    if (matches.length === 0) {
+      suggestions.hidden = true;
+      return;
+    }
+    matches.forEach(name => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "pokemon-incense-suggestion";
+      item.textContent = name;
+      item.addEventListener("click", () => {
+        input.value = name;
+        suggestions.hidden = true;
+        fillPokemonFormFromMaster(name);
+      });
+      suggestions.appendChild(item);
+    });
+    suggestions.hidden = false;
+  }
+
+  input.addEventListener("input", renderSuggestions);
+  input.addEventListener("focus", renderSuggestions);
+  input.addEventListener("blur", () => {
+    setTimeout(() => {
+      suggestions.hidden = true;
+    }, 200);
+  });
+  // 手入力で正確な種族名が入った場合も、空欄の食材・スキルだけ補う
+  input.addEventListener("change", () => {
+    const name = input.value.trim();
+    const master = POKEMON_MASTER_BY_NAME.get(
+      normalizePokemonName(name)
+    );
+    if (!master) return;
+    const empty = id => {
+      const el = document.getElementById(id);
+      return el && !el.value.trim();
+    };
+    if (
+      empty("ingredient1") && empty("ingredient2") &&
+      empty("ingredient3") && empty("mainSkill")
+    ) {
+      fillPokemonFormFromMaster(name);
+    }
+  });
+}
+
 function setupManualRegistration() {
   const form = document.getElementById("pokemonForm");
 
   if (!form) return;
+
+  setupPokemonNameSearch();
 
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -15189,26 +15375,39 @@ function setupObjectiveAndIncense() {
         basicSettings[section.pokemonKey]
       )[day];
       pokemonInput.addEventListener("change", () => {
-        const name = pokemonInput.value.trim();
+        const rawName = pokemonInput.value.trim();
         const current = normalizePokemonIncenseByDay(
           basicSettings[section.pokemonKey]
         );
-        if (name) {
-          if (!AVAILABLE_POKEMON_INCENSE.has(name)) {
+        let name = "";
+        if (rawName) {
+          // 「ラティオスのおこう」やひらがな入力などの
+          // 表記ゆれを吸収して正式な種族名に直す
+          name = resolvePokemonIncenseName(rawName);
+          if (!name) {
             pokemonInput.value = current[day];
-            showToast("そのおこうは存在しません");
+            const query = normalizeIncenseSearchText(rawName);
+            if (query === "ミュウ" || query === "ダークライ") {
+              showToast(
+                "ミュウ／ダークライのおこうはありません。" +
+                "特別ピックアップで指定してください"
+              );
+            } else {
+              showToast("そのおこうは存在しません");
+            }
             return;
           }
           const incenseCount = normalizeIncenseByDay(
             basicSettings[section.incenseKey]
           )[day].length;
           if (!current[day] && incenseCount >= 3) {
-            pokemonInput.value = "";
+            pokemonInput.value = current[day];
             showToast(
               "おこうは1回のリサーチで3つまでです"
             );
             return;
           }
+          pokemonInput.value = name;
         }
         current[day] = name;
         basicSettings[section.pokemonKey] = current;
@@ -15221,14 +15420,25 @@ function setupObjectiveAndIncense() {
       suggestions.className = "pokemon-incense-suggestions";
       suggestions.hidden = true;
       function renderSuggestions() {
-        const query = pokemonInput.value.trim();
+        // ボックス追加のポケモン検索と同じ正規化で引く
+        // （ひらがな・空白・括弧の揺れ、「〜のおこう」接尾辞）
+        const query =
+          normalizeIncenseSearchText(pokemonInput.value);
         suggestions.replaceChildren();
         if (!query) {
           suggestions.hidden = true;
           return;
         }
         const matches = [...AVAILABLE_POKEMON_INCENSE]
-          .filter(name => name.includes(query))
+          .filter(name =>
+            normalizeSearchText(name).includes(query))
+          .sort((a, b) => {
+            const aHead =
+              normalizeSearchText(a).startsWith(query);
+            const bHead =
+              normalizeSearchText(b).startsWith(query);
+            return (bHead ? 1 : 0) - (aHead ? 1 : 0);
+          })
           .slice(0, 20);
         if (matches.length === 0) {
           suggestions.hidden = true;
