@@ -15029,6 +15029,15 @@ function showToast(message) {
   }, 3000);
 }
 
+// 保存が成功したら、直前の入力途中に出た古い
+// エラートーストを残さない
+function hideToast() {
+  const toast = document.getElementById("appToast");
+  if (!toast) return;
+  clearTimeout(showToast._timer);
+  toast.classList.remove("visible");
+}
+
 function renderSavedResults() {
   const container = document.getElementById("savedResultList");
   const detail = document.getElementById("savedResultDetail");
@@ -15390,18 +15399,45 @@ function setupObjectiveAndIncense() {
           name = resolvePokemonIncenseName(rawName);
           if (!name) {
             if (!showError) return false;
-            pokemonInput.value = current[day];
             const query = normalizeIncenseSearchText(rawName);
-            if (query === "ミュウ" || query === "ダークライ") {
-              showToast(
-                "ミュウ／ダークライのおこうはありません。" +
-                "特別ピックアップで指定してください"
-              );
-            } else {
-              showToast(
-                `「${rawName}」のおこうは存在しません`
-              );
+            // 入力途中の文字列に候補がある間は、候補選択で
+            // 確定する前提なので即座に弾かない。iOS Safariでは
+            // 候補タップより先にblur→changeが入力途中の文字列
+            // （「ミュウ」→候補「ミュウツー」等）で発火し、
+            // 保存できているのにエラートーストが出ていた。
+            // 候補を選ばずに離れた場合だけ、少し遅れて案内する
+            const hasSuggestion = query && [
+              ...AVAILABLE_POKEMON_INCENSE
+            ].some(candidate =>
+              normalizeSearchText(candidate).includes(query));
+            const showIncenseError = () => {
+              if (query === "ミュウ" || query === "ダークライ") {
+                showToast(
+                  "ミュウ／ダークライのおこうはありません。" +
+                  "特別ピックアップで指定してください"
+                );
+              } else {
+                showToast(
+                  `「${rawName}」のおこうは存在しません`
+                );
+              }
+            };
+            if (hasSuggestion) {
+              clearTimeout(pokemonInput._incenseErrorTimer);
+              pokemonInput._incenseErrorTimer = setTimeout(() => {
+                // 候補選択・追加入力で値が変わっていたら出さない
+                if (
+                  pokemonInput.value.trim() === rawName &&
+                  !resolvePokemonIncenseName(pokemonInput.value)
+                ) {
+                  pokemonInput.value = current[day];
+                  showIncenseError();
+                }
+              }, 600);
+              return false;
             }
+            pokemonInput.value = current[day];
+            showIncenseError();
             return false;
           }
           const incenseCount = normalizeIncenseByDay(
@@ -15424,6 +15460,10 @@ function setupObjectiveAndIncense() {
           basicSettings[section.pokemonKey] = current;
           saveBasicSettings();
         }
+        // 確定できたら、入力途中で予約したエラー表示と
+        // 表示中の古いトーストを消す
+        clearTimeout(pokemonInput._incenseErrorTimer);
+        if (name) hideToast();
         return true;
       }
       pokemonInput.addEventListener("change", () => {
@@ -15498,6 +15538,7 @@ function setupObjectiveAndIncense() {
         suggestions.hidden = false;
       }
       pokemonInput.addEventListener("input", event => {
+        clearTimeout(pokemonInput._incenseErrorTimer);
         renderSuggestions();
         // 名前が最後まで入力できた時点で即保存する。
         // changeが来ない／遅れる環境でも名前だけで通る。
